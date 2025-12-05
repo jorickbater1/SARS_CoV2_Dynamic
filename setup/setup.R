@@ -18,7 +18,7 @@ meta <- read.csv("COVIDonly_allairways_counts_taxa_03292023.txt", sep = "\t")
 seqblood <- read.csv("wave1to3_metadatamapping_covidpos_sequenced_bloodupperlowerbkgairway.csv")
 Hosttrans <- read.delim2("COVIDonly_RNAHost_NYUonly_01262023.txt")
 
-# ---- NEW: Load Contaminant File ----
+# ---- Load Contaminant File ----
 contam_df <- read.csv("contaminant_preval_negC_BKG_compare_lung_tissuethres_0.25_OP_MT.csv")
 
 ## ---- Clinical & Survival Input ----
@@ -68,7 +68,7 @@ seqblood <- subset(seqblood, sample_type %in% c("TA","BAL"))
 seqblood <- seqblood[seqblood$is_sample_id %in% colnames(meta), ]
 meta <- meta[, colnames(meta) %in% seqblood$is_sample_id]
 
-# ---- NEW: Remove Contaminants BEFORE Normalization ----
+# ---- Remove Contaminants BEFORE Normalization ----
 # Identify contaminant taxa names
 contam_taxa <- contam_df$Row.names[contam_df$contaminant == TRUE]
 
@@ -115,7 +115,7 @@ seqblood$intub_to_sample_days <- as.numeric(seqblood$intub_to_sample_days)
 # Filter max days
 data <- data[data$post_intub_daynum <= 60, ]
 
-# FIX 1: Check outcome BEFORE truncating time to handle administrative censoring correctly
+# Check outcome BEFORE truncating time to handle administrative censoring correctly
 data$outcome_60daydeath <- ifelse(data$intub_to_event <= 60 & data$outcome_60daydeath == 1, 1, 0)
 data$intub_to_event <- pmin(data$intub_to_event, 60)
 
@@ -196,19 +196,16 @@ data_reduced <- data %>%
 
 ## 2) MICROBIOME (Hybrid: Domain Knowledge + Variance Filter -> Top 20)
 taxa_patterns <- c(
-  # --- Existing (Found in your data) ---
-  "Metamycoplasma hominis",      # Previously found Winner
-  "Metamycoplasma salivarium",   # Grouping with hominis
-  "Staphylococcus aureus",       # Major Pathogen
-  "Staphylococcus epidermidis",  # Skin/Opportunist
-  "Streptococcus anginosus",     # Anginosus group
-  "Streptococcus intermedius",   # Anginosus group
-  
-  # --- New Replacements (Found in rownames.csv) ---
-  "Pseudomonas aeruginosa",      # REPLACEMENT 1: Major VAP Pathogen
-  "Klebsiella pneumoniae",       # REPLACEMENT 2: Major VAP Pathogen
-  "Acinetobacter baumannii",     # REPLACEMENT 3: High mortality ICU bug
-  "Prevotella melaninogenica"    # REPLACEMENT 4: Oral/Aspiration marker (replacing P. oris)
+  "Metamycoplasma hominis",      
+  "Metamycoplasma salivarium",   
+  "Staphylococcus aureus",       
+  "Staphylococcus epidermidis",  
+  "Streptococcus anginosus",     
+  "Streptococcus intermedius",   
+  "Pseudomonas aeruginosa",     
+  "Klebsiella pneumoniae",      
+  "Acinetobacter baumannii",     
+  "Prevotella melaninogenica"
 )
 # Identify the domain knowledge taxa in the actual matrix
 domain_taxa_idx <- unique(unlist(lapply(taxa_patterns, function(p) {
@@ -236,18 +233,18 @@ microbiome_reduced <- microbiome_matrix[final_taxa_idx, , drop = FALSE]
 
 ## 3) HOST TRANSCRIPTOME (Hybrid: Domain Knowledge + Variance Filter -> Top 25)
 genes_keep_list <- c(
-  "CXCL5",  # WINNER (Multiple LMs)
-  "NR1H3",  # WINNER (LM_7)
-  "MAPK9",  # WINNER (LM_7)
-  "ACSL4",  # WINNER (LM_14, LM_35)
-  "TXNIP",  # WINNER (LM_14)
-  "CAV1",   # WINNER (LM_21)
-  "PPARG",  # WINNER (LM_21)
-  "CSF3",   # WINNER (LM_28)
-  "EGR1",   # WINNER (LM_42)
-  "IL1R2",   # Collaborator Request
-  "CFTR",   # Collaborator Request
-  "IFITM3"  # Viral Response Marker
+  "CXCL5", 
+  "NR1H3",  
+  "MAPK9", 
+  "ACSL4", 
+  "TXNIP", 
+  "CAV1",  
+  "PPARG",
+  "CSF3",  
+  "EGR1",  
+  "IL1R2",  
+  "CFTR",  
+  "IFITM3" 
 )
 # Identify domain genes that exist in the matrix
 domain_genes_idx <- intersect(genes_keep_list, rownames(transcriptome_matrix))
@@ -271,7 +268,7 @@ if(remaining_slots_tx > 0) {
 
 transcriptome_reduced <- transcriptome_matrix[final_genes_idx, , drop = FALSE]
 
-# ---- FIX: Sanitize Names ----
+# ---- Sanitize Names ----
 # Replace spaces and special chars with dots to prevent modeling crashes
 rownames(microbiome_reduced) <- make.names(rownames(microbiome_reduced))
 rownames(transcriptome_reduced) <- make.names(rownames(transcriptome_reduced))
@@ -312,7 +309,7 @@ suppressWarnings({
            across(intersect(names(.), categoricalcov), as.factor))
 })
 
-# FIX: Re-define lists based on what actually exists in merged_all to prevent errors
+# Re-define lists based on what actually exists in merged_all to prevent errors
 categoricalcov <- intersect(categoricalcov, names(merged_all))
 numericcov <- intersect(numericcov, names(merged_all))
 
@@ -321,7 +318,7 @@ all_numeric_cols <- names(merged_all)[vapply(merged_all, is.numeric, logical(1))
 exclude_cols <- c("post_intub_daynum", "outcome_60daydeath", "intub_to_event", "age")
 slope_targets <- setdiff(all_numeric_cols, exclude_cols)
 
-# FIX: Use ROWNAMES from the original matrices before they were transposed
+# Use ROWNAMES from the original matrices before they were transposed
 omics_vars <- c(rownames(transcriptome_reduced), rownames(microbiome_reduced))
 omics_vars <- intersect(names(merged_all), omics_vars) # Safety check
 clin_num_vars <- setdiff(slope_targets, omics_vars)    # Numeric clinical vars

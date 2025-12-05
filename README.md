@@ -9,7 +9,7 @@ on landmark survival trees in mechanically ventilated COVID-19 ICU patients.
 
 - `setup/` — environment setup, package loading, paths, and general initialization.
 - `survival_trees/` — landmark dataset creation, clinical-only trees, clin→omics staged trees, pruning, and model fitting.
-- `metrics/` — performance metrics (AUC, IBS, log-rank tests), leaf summaries, and evaluation utilities.
+- `metrics/` — performance metrics (log-rank tests), leaf summaries, and evaluation utilities.
 - `cohort_tables/` — scripts for Table 1, cohort summaries, and denominator counts across landmarks.
 - `figures/` — code to reproduce manuscript figures (KM curves, heatmaps, Sankey diagrams, variable importance, etc.).
 - `helpers/` — shared helper functions and small wrappers used across scripts.

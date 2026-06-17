@@ -10,7 +10,7 @@ library(tibble)
 library(vegan)
 library(MOFA2)
 
-setwd("~/Desktop/Huilin Research")
+# setwd("~/wd")
 
 # ---- Load data ----
 longclin  <- read.csv("day_by_day_output.csv")
@@ -187,7 +187,7 @@ for (tt in all_t) {
 }
 
 # ================================================================
-# DOMAIN FEATURE LISTS (Supp Table 8)
+# DOMAIN FEATURE LISTS
 # ================================================================
 supp8 <- read.csv("supp_table8_features.csv", stringsAsFactors = FALSE)
 

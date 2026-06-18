@@ -1,0 +1,318 @@
+library(survival)
+library(rpart)
+library(dplyr)
+library(tidyr)
+library(gt)
+
+lm_slope_sets_sofa    <- readRDS("lm_slope_sets_sofa_mefandbsv.rds")
+lm_feature_selections <- readRDS("lm_feature_selections_mefandbsv.rds")
+N_TAXA_TARGET <- 1000
+N_GENE_TARGET <- 1000
+
+numericcov <- c(
+  "age","ddimer_max","hemoglobin_min","hemoglobin_max","pt_min","aptt_min",
+  "fibrinogen_min","ph_min","lactate_max","num_pressor_infusions","hr_min",
+  "hr_max","map_min","map_max","lymphocytes_absolute_max","wbc_max",
+  "num_antibiotics","temp_min","temp_max","crp_max","ferritin_max",
+  "ldh_max","bilirubin_total_max","alt_max","platelet_count_max",
+  "pred_equivalent_dose","alkaline_phosphatase_max","ast_max",
+  "creatinine_max","potassium_max","pco2_max","ptof_min","fio2_max",
+  "peep_max","num_sedative_infusions","peak_airway_pressure_max",
+  "spo2_min","rr_max","plateau_max","min_vent_avg","vent_ratio_max",
+  "vent_ratio_mean","ecmo_sweep_min","ecmo_rpm_min","ecmo_flow_min","ecmo_fio2_min"
+)
+
+categoricalcov <- c(
+  "sex","ethnicity","rbc_transfusion","anticoagulation","on_antiplatelet",
+  "cva_hemorrhagic","clot_byimage","cva_ischemic","on_inotrope",
+  "cardiac_dysfunction","blood_culture_pos","sputum_culture_pos",
+  "urine_culture_pos","on_antifungal","on_antiviral","post_tocilizumab",
+  "dialysis","on_diuretic","proned","ecmo","on_ventilator",
+  "on_inhaled_vasodilators","on_paralytic"
+)
+# =============================================================================
+# HELPER FUNCTIONS
+# =============================================================================
+
+get_standard_prob_60 <- function(df, group_ids, horizon = 60) {
+  unique_groups <- unique(group_ids)
+  prob_map <- sapply(unique_groups, function(g) {
+    sub_df <- df[group_ids == g, ]
+    simple_mean <- mean(sub_df$outcome_60daydeath, na.rm = TRUE)
+    s_fit <- try(survfit(Surv(intub_to_event, outcome_60daydeath) ~ 1, data = sub_df), silent = TRUE)
+    if (inherits(s_fit, "try-error")) return(simple_mean)
+    surv_at_60 <- summary(s_fit, times = horizon, extend = TRUE)$surv
+    if (length(surv_at_60) == 0 || is.na(surv_at_60)) return(simple_mean)
+    1 - surv_at_60
+  })
+  names(prob_map) <- unique_groups
+  as.numeric(prob_map[as.character(group_ids)])
+}
+
+map_to_3_tiers <- function(risk_vec) {
+  if (length(unique(risk_vec)) < 2) return(rep(2, length(risk_vec)))
+  brks <- unique(quantile(risk_vec, probs = seq(0, 1, by = 1/3), na.rm = TRUE))
+  if (length(brks) < 2) return(rep(2, length(risk_vec)))
+  as.numeric(cut(risk_vec, breaks = brks, include.lowest = TRUE, labels = FALSE))
+}
+
+calc_idi <- function(is_event, is_nonevent, p_ref, p_new) {
+  if (sum(is_event, na.rm = TRUE) == 0 || sum(is_nonevent, na.rm = TRUE) == 0) return(NA_real_)
+  (mean(p_new[is_event],    na.rm = TRUE) - mean(p_ref[is_event],    na.rm = TRUE)) +
+    (mean(p_ref[is_nonevent], na.rm = TRUE) - mean(p_new[is_nonevent], na.rm = TRUE))
+}
+
+logrank_per_df <- function(time, status, group) {
+  group    <- as.factor(group)
+  n_groups <- length(unique(group))
+  if (n_groups < 2) return(NA_real_)
+  fit <- try(survdiff(Surv(time, status) ~ group), silent = TRUE)
+  if (inherits(fit, "try-error")) return(NA_real_)
+  fit$chisq / (n_groups - 1)
+}
+
+logrank_pval <- function(time, status, group) {
+  group <- as.factor(group)
+  if (length(unique(group)) < 2) return(NA_real_)
+  fit <- try(survdiff(Surv(time, status) ~ group), silent = TRUE)
+  if (inherits(fit, "try-error")) return(NA_real_)
+  pchisq(fit$chisq, df = length(unique(group)) - 1, lower.tail = FALSE)
+}
+
+scale_score <- function(x) {
+  rng <- range(x, na.rm = TRUE)
+  if (diff(rng) == 0) return(rep(0.5, length(x)))
+  (x - rng[1]) / diff(rng)
+}
+
+prune_to_4_leaves <- function(fit) {
+  valid_cp <- fit$cptable[fit$cptable[, "nsplit"] <= 3, , drop = FALSE]
+  if (nrow(valid_cp) > 0) prune(fit, cp = valid_cp[nrow(valid_cp), "CP"]) else fit
+}
+
+reselect_omic_pool <- function(df_boot, omic_pool_full, domain_taxa, domain_genes,
+                               n_taxa_target, n_gene_target) {
+  available <- intersect(omic_pool_full, names(df_boot))
+  if (length(available) == 0) return(character(0))
+  subj_ids <- df_boot$subject_id
+  if (is.null(subj_ids)) return(available)
+  bsv <- sapply(available, function(v) {
+    sm <- tapply(df_boot[[v]], subj_ids, function(z) mean(z, na.rm = TRUE))
+    var(sm, na.rm = TRUE)
+  })
+  bsv[is.na(bsv)] <- 0
+  is_taxa_col <- available %in% c(domain_taxa, paste0(make.names(domain_taxa), "_clr"))
+  select_vars <- function(cols, domain_anchor, n_target) {
+    anchors  <- intersect(cols, domain_anchor)
+    fillable <- setdiff(cols[order(bsv[cols], decreasing = TRUE)], anchors)
+    c(anchors, head(fillable, max(0, n_target - length(anchors))))
+  }
+  union(
+    select_vars(available[is_taxa_col],  domain_taxa,  n_taxa_target),
+    select_vars(available[!is_taxa_col], domain_genes, n_gene_target)
+  )
+}
+
+# =============================================================================
+# IDI BOOTSTRAP CI (stratified)
+# =============================================================================
+
+bootstrap_idi_ci <- function(df, p_ref, p_new, B = 1000, seed = 42) {
+  set.seed(seed)
+  ev_idx <- which(df$outcome_60daydeath == 1)
+  ne_idx <- which(df$outcome_60daydeath == 0)
+  
+  idi_boot <- replicate(B, {
+    idx <- c(sample(ev_idx, replace = TRUE),
+             sample(ne_idx, replace = TRUE))
+    df_b  <- df[idx, ]
+    is_ev <- df_b$outcome_60daydeath == 1
+    is_ne <- df_b$outcome_60daydeath == 0
+    calc_idi(is_ev, is_ne, p_ref[idx], p_new[idx])
+  })
+  list(
+    ci_lo = quantile(idi_boot, 0.025, na.rm = TRUE),
+    ci_hi = quantile(idi_boot, 0.975, na.rm = TRUE)
+  )
+}
+
+# =============================================================================
+# BENCHMARKING LOOP
+# =============================================================================
+
+LMs_to_test         <- c("LM_7", "LM_14", "LM_21", "LM_28", "LM_35", "LM_42")
+B_BOOT              <- 1000
+sofa_component_vars <- c("total_sofa", "sofa_resp", "sofa_coag",
+                         "sofa_liver", "sofa_cv", "sofa_renal", "sofa_cns")
+meta_vars <- c("subject_id", "outcome_60daydeath", "intub_to_event",
+               "landmark_time", "time_from_landmark", "days_since_omics")
+
+results <- vector("list", length(LMs_to_test))
+names(results) <- LMs_to_test
+
+for (nm in LMs_to_test) {
+  message("Processing ", nm, "...")
+  
+  df <- lm_slope_sets_sofa[[nm]] %>%
+    dplyr::ungroup() %>%
+    dplyr::filter(!is.na(outcome_60daydeath), !is.na(total_sofa), !is.na(total_apache2))
+  
+  if (nrow(df) < 20 || sum(df$outcome_60daydeath) < 5) {
+    message("  Skipping: insufficient events."); next
+  }
+  
+  is_event    <- df$outcome_60daydeath == 1
+  is_nonevent <- df$outcome_60daydeath == 0
+  
+  clin_pool      <- intersect(names(df), c(numericcov, categoricalcov,
+                                           grep("_slope$", names(df), value = TRUE)))
+  omic_pool_full <- setdiff(names(df), c(clin_pool, meta_vars, sofa_component_vars, "total_apache2"))
+  lm_feats       <- lm_feature_selections[[nm]]
+  domain_taxa    <- make.names(lm_feats$taxa)
+  domain_genes   <- make.names(lm_feats$genes)
+  
+  p_sofa   <- scale_score(df$total_sofa)
+  p_apache <- scale_score(df$total_apache2)
+  t_sofa   <- map_to_3_tiers(df$total_sofa)
+  t_apache <- map_to_3_tiers(df$total_apache2)
+  
+  omic_pool_app <- reselect_omic_pool(df, omic_pool_full, domain_taxa, domain_genes,
+                                      N_TAXA_TARGET, N_GENE_TARGET)
+  tree_vars_app <- intersect(c(clin_pool, omic_pool_app), names(df))
+  
+  fit_tree_app <- try(prune_to_4_leaves(rpart(
+    Surv(intub_to_event, outcome_60daydeath) ~ .,
+    data   = df[, c("intub_to_event", "outcome_60daydeath", tree_vars_app)],
+    method = "exp", control = rpart.control(cp = 0.001, xval = 0)
+  )), silent = TRUE)
+  if (inherits(fit_tree_app, "try-error")) { message("  Tree failed. Skipping."); next }
+  
+  nodes_app <- fit_tree_app$where
+  p_tree    <- get_standard_prob_60(df, nodes_app)
+  
+  # --- Log-rank: statistic + p-value, no CI ---
+  lr_sofa   <- round(logrank_per_df(df$intub_to_event, df$outcome_60daydeath, t_sofa),   2)
+  lr_apache <- round(logrank_per_df(df$intub_to_event, df$outcome_60daydeath, t_apache), 2)
+  lr_tree   <- round(logrank_per_df(df$intub_to_event, df$outcome_60daydeath, nodes_app),2)
+  
+  pv_sofa   <- logrank_pval(df$intub_to_event, df$outcome_60daydeath, t_sofa)
+  pv_apache <- logrank_pval(df$intub_to_event, df$outcome_60daydeath, t_apache)
+  pv_tree   <- logrank_pval(df$intub_to_event, df$outcome_60daydeath, nodes_app)
+  
+  fmt_pval <- function(p) {
+    if (is.na(p)) return("NA")
+    if (p < 0.001) return("<0.001")
+    paste0("p=", round(p, 3))
+  }
+  
+  # --- IDI: estimate + bootstrap 95% CI ---
+  message("  Bootstrap IDI CIs (B=", B_BOOT, ")...")
+  
+  idi_sofa_val   <- calc_idi(is_event, is_nonevent, p_sofa,   p_tree)
+  idi_apache_val <- calc_idi(is_event, is_nonevent, p_apache, p_tree)
+  
+  ci_sofa   <- bootstrap_idi_ci(df, p_sofa,   p_tree, B = B_BOOT, seed = 42)
+  ci_apache <- bootstrap_idi_ci(df, p_apache, p_tree, B = B_BOOT, seed = 42)
+  
+  fmt_idi <- function(val, ci) {
+    paste0(round(val, 3), " (", round(ci$ci_lo, 3), ", ", round(ci$ci_hi, 3), ")")
+  }
+  
+  results[[nm]] <- data.frame(
+    Landmark      = nm,
+    n             = nrow(df),
+    n_events      = sum(is_event),
+    LR_SOFA       = paste0(lr_sofa,   " (", fmt_pval(pv_sofa),   ")"),
+    LR_APACHE     = paste0(lr_apache, " (", fmt_pval(pv_apache), ")"),
+    LR_Proposed   = paste0(lr_tree,   " (", fmt_pval(pv_tree),   ")"),
+    IDI_vs_SOFA   = fmt_idi(idi_sofa_val,   ci_sofa),
+    IDI_vs_APACHE = fmt_idi(idi_apache_val, ci_apache),
+    # Numeric copies for bolding
+    LR_SOFA_n     = lr_sofa,
+    LR_APACHE_n   = lr_apache,
+    LR_Prop_n     = lr_tree,
+    IDI_SOFA_n    = idi_sofa_val,
+    IDI_APACHE_n  = idi_apache_val,
+    stringsAsFactors = FALSE
+  )
+  message("  ", nm, " complete.")
+}
+
+final_results <- dplyr::bind_rows(results)
+write.csv(final_results, "benchmarking_results.csv", row.names = FALSE)
+
+# =============================================================================
+# GT TABLE
+# =============================================================================
+
+lm_label_map <- c(
+  "LM_7"  = "7",  "LM_14" = "14", "LM_21" = "21",
+  "LM_28" = "28", "LM_35" = "35", "LM_42" = "42"
+)
+
+tbl_data <- final_results %>%
+  dplyr::mutate(Landmark = lm_label_map[Landmark])
+
+tbl <- tbl_data %>%
+  dplyr::select(Landmark, n,
+                IDI_vs_SOFA, IDI_vs_APACHE,
+                LR_SOFA, LR_APACHE, LR_Proposed,
+                LR_SOFA_n, LR_APACHE_n, LR_Prop_n,
+                IDI_SOFA_n, IDI_APACHE_n) %>%
+  gt() %>%
+  tab_spanner(label = md("**IDI (Proposed \u2212 Comparator), 95% CI**"),
+              columns = c(IDI_vs_SOFA, IDI_vs_APACHE)) %>%
+  tab_spanner(label = md("**Log-rank \u03c7\u00b2/df (p-value)**"),
+              columns = c(LR_SOFA, LR_APACHE, LR_Proposed)) %>%
+  cols_label(
+    Landmark      = md("**Landmark (day)**"),
+    n             = md("**Risk Set (N)**"),
+    IDI_vs_SOFA   = md("vs. SOFA"),
+    IDI_vs_APACHE = md("vs. APACHE-II"),
+    LR_SOFA       = md("SOFA"),
+    LR_APACHE     = md("APACHE-II"),
+    LR_Proposed   = md("**Proposed**")
+  ) %>%
+  tab_style(style = cell_text(weight = "bold"),
+            locations = cells_body(
+              columns = LR_Proposed,
+              rows    = tbl_data$LR_Prop_n > tbl_data$LR_SOFA_n &
+                tbl_data$LR_Prop_n > tbl_data$LR_APACHE_n)) %>%
+  tab_style(style = cell_text(weight = "bold"),
+            locations = cells_body(columns = IDI_vs_SOFA,
+                                   rows = tbl_data$IDI_SOFA_n   > 0)) %>%
+  tab_style(style = cell_text(weight = "bold"),
+            locations = cells_body(columns = IDI_vs_APACHE,
+                                   rows = tbl_data$IDI_APACHE_n > 0)) %>%
+  tab_style(style = cell_fill(color = "#EEF4FB"),
+            locations = cells_body(columns = LR_Proposed)) %>%
+  tab_style(style = cell_fill(color = "#EEF4FB"),
+            locations = cells_column_labels(columns = LR_Proposed)) %>%
+  tab_style(style = cell_fill(color = "#F7F7F7"),
+            locations = cells_body(rows = seq(1, nrow(tbl_data), by = 2))) %>%
+  cols_hide(columns = c(LR_SOFA_n, LR_APACHE_n, LR_Prop_n, IDI_SOFA_n, IDI_APACHE_n)) %>%
+  tab_options(
+    table.font.names                  = "Helvetica",
+    table.font.size                   = px(11),
+    column_labels.font.weight         = "bold",
+    column_labels.border.top.width    = px(2),
+    column_labels.border.top.color    = "black",
+    column_labels.border.bottom.width = px(1),
+    column_labels.border.bottom.color = "black",
+    table_body.border.bottom.width    = px(2),
+    table_body.border.bottom.color    = "black",
+    table_body.hlines.color           = "transparent",
+    table.border.top.color            = "transparent",
+    table.border.bottom.color         = "transparent",
+    data_row.padding                  = px(4),
+    heading.border.bottom.color       = "transparent"
+  ) %>%
+  tab_footnote(
+    footnote  = "SOFA and APACHE-II used as direct risk scores (min-max scaled). Proposed model: clin+omics slope tree (\u22644 leaves). Log-rank \u03c7\u00b2/df from tertile stratification; p-value from chi-squared test. IDI 95% CI from 100 bootstrap resamples; IDI > 0 favors proposed model. Bold indicates best or favorable result.",
+    locations = cells_column_labels(columns = Landmark)
+  ) %>%
+  tab_source_note(source_note = md(
+    "SOFA, Sequential Organ Failure Assessment; APACHE-II, Acute Physiology and Chronic Health Evaluation II; IDI, Integrated Discrimination Improvement."
+  ))
+tbl
+gtsave(tbl, "Table2_benchmarking_idi_lr.png", zoom = 3)

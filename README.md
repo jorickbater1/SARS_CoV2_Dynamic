@@ -1,6 +1,6 @@
 # Landmark Survival Tree Pipeline (Draft)
 
-This private repo contains rough, work-in-progress code for my thesis/manuscript
+This private repo contains rough, work-in-progress code for the proposed manuscript
 on landmark survival trees in mechanically ventilated COVID-19 ICU patients.
 
 **Status:** Draft. Not yet cleaned for public release.
@@ -9,8 +9,6 @@ on landmark survival trees in mechanically ventilated COVID-19 ICU patients.
 
 - `setup/` — environment setup, package loading, paths, and general initialization.
 - `survival_trees/` — landmark dataset creation, clinical-only trees, clin→omics staged trees, pruning, and model fitting.
-- `metrics/` — performance metrics (log-rank tests), leaf summaries, and evaluation utilities.
-- `cohort_tables/` — scripts for Table 1, cohort summaries, and denominator counts across landmarks.
 - `figures/` — code to reproduce manuscript figures (KM curves, heatmaps, Sankey diagrams, variable importance, etc.).
 - `helpers/` — shared helper functions and small wrappers used across scripts.
 - `data/` *(git-ignored)* — raw and intermediate data (contains PHI; not tracked in git).

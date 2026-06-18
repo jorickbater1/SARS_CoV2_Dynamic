@@ -1,0 +1,140 @@
+library(ggplot2)
+library(dplyr)
+library(stringr)
+library(ggrepel)
+
+# ==============================================================================
+# 1. DATA PREPARATION
+# ==============================================================================
+
+clean_df <- split_summary %>%
+  mutate(landmark_time = as.numeric(str_extract(landmark, "\\d+"))) %>%
+  mutate(tree_label = recode_factor(tree,
+                                    "clinonly4"   = "Clinical Only",
+                                    "omicsonly4"  = "Omics Only",
+                                    "clin+omics4" = "Clinical+Omics (Parallel)",
+                                    "clin+omics"  = "Clinical+Omics (Staged)"
+  )) %>%
+  mutate(
+    logrank_per_df = ifelse(n_leaves > 1, logrank / (n_leaves - 1), NA_real_)
+  )
+
+custom_colors <- c(
+  "Clinical Only" = "#6E6E6E",
+  "Omics Only"    = "#3B6FB6",
+  "Clinical+Omics (Parallel)" = "#C44E52",
+  "Clinical+Omics (Staged)"   = "#7A5195"
+)
+
+# ==============================================================================
+# 2. ADVANCED PLOTTING FUNCTION
+# ==============================================================================
+
+plot_publication_style <- function(data, models_to_include, title_text) {
+  
+  plot_data <- data %>% filter(tree %in% models_to_include)
+  
+  label_data <- plot_data %>%
+    group_by(tree) %>%
+    filter(landmark_time == max(landmark_time))
+  
+  ggplot(plot_data, aes(x = landmark_time, y = logrank_per_df, group = tree_label, color = tree_label)) +
+    geom_line(linewidth = 1.2) +
+    geom_point(size = 2.5, color = "white") +
+    geom_point(aes(color = tree_label), size = 1.5) +
+    geom_text_repel(
+      data = label_data,
+      aes(label = tree_label),
+      nudge_x = 2,      
+      direction = "y",  
+      hjust = 0,        
+      fontface = "bold",
+      size = 4,
+      segment.size = 0.2,
+      segment.color = "grey50"
+    ) +
+    scale_color_manual(values = custom_colors) +
+    scale_x_continuous(
+      breaks = unique(plot_data$landmark_time),
+      limits = c(min(plot_data$landmark_time), max(plot_data$landmark_time) + 4) 
+    ) +
+    facet_wrap(~ mode, scales = "free_y") +
+    labs(
+      title = title_text,
+      x = "Landmark Time (Months)",
+      y = expression(paste("Log-rank ", chi^2, " / df"))
+    ) +
+    theme_minimal(base_size = 14) +
+    theme(
+      legend.position = "none", 
+      panel.grid.minor = element_blank(),
+      panel.grid.major.x = element_blank(), 
+      panel.grid.major.y = element_line(color = "grey90"),
+      axis.line.x = element_line(color = "black", linewidth = 0.5),
+      axis.line.y = element_line(color = "black", linewidth = 0.5),
+      axis.text = element_text(color = "black"),
+      strip.text = element_text(face = "bold", size = 14, hjust = 0),
+      plot.title = element_text(face = "bold", size = 16, margin = margin(b = 10))
+    )
+}
+
+# ==============================================================================
+# 3. GENERATE & SAVE
+# ==============================================================================
+
+p1 <- plot_publication_style(
+  clean_df, 
+  c("clinonly4", "omicsonly4", "clin+omics4"),
+  "Parallel Integration Performance"
+)
+print(p1)
+
+p2 <- plot_publication_style(
+  clean_df, 
+  c("clinonly4", "omicsonly4", "clin+omics"),
+  "Staged Integration Performance"
+)
+print(p2)
+
+ggsave("Publication_Parallel_nomicro.pdf", p1, width = 8, height = 6)
+ggsave("Publication_Staged_nomicro.pdf", p2, width = 8, height = 6)
+ggsave("Publication_Parallel_nomicro.png", p1, width = 8, height = 6, dpi = 300, bg = "white")
+
+plot_data <- clean_df %>%
+  filter(tree %in% c("clinonly4", "omicsonly4", "clin+omics4", "clin+omics"))
+
+label_data <- plot_data %>%
+  group_by(tree, mode) %>%
+  filter(landmark_time == max(landmark_time))
+
+p_combined <- ggplot(plot_data, aes(x = landmark_time, y = logrank_per_df,
+                                    group = tree_label, color = tree_label)) +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 2.5, color = "white") +
+  geom_point(aes(color = tree_label), size = 1.5) +
+  scale_color_manual(values = custom_colors, name = "Model") +
+  scale_x_continuous(
+    breaks = unique(plot_data$landmark_time),
+    limits = c(min(plot_data$landmark_time), max(plot_data$landmark_time))
+  ) +
+  facet_wrap(~ mode, scales = "free_y") +
+  labs(
+    x = "Landmark Time (Days)",
+    y = expression(paste("Log-rank ", chi^2, " / df"))
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    legend.position = "none",
+    panel.grid.minor = element_blank(),
+    panel.grid.major.x = element_blank(),
+    panel.grid.major.y = element_line(color = "grey90"),
+    axis.line.x = element_line(color = "black", linewidth = 0.5),
+    axis.line.y = element_line(color = "black", linewidth = 0.5),
+    axis.text = element_text(color = "black"),
+    strip.text = element_text(face = "bold", size = 14, hjust = 0),
+    plot.title = element_text(face = "bold", size = 16, margin = margin(b = 10))
+  )
+
+print(p_combined)
+ggsave("Publication_Combine_nomicro.pdf", p_combined, width = 8, height = 6)
+ggsave("Publication_Combined_nomicro.png", p_combined, width = 8, height = 6, dpi = 300, bg = "white")

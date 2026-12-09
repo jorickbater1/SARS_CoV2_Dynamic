@@ -1,26 +1,20 @@
-# Landmark Survival Tree Pipeline (Draft)
+# SARS_CoV2_Dynamic
 
-This private repo contains rough, work-in-progress code for the proposed manuscript
-on landmark survival trees in mechanically ventilated COVID-19 ICU patients.
+Code for "A Practical Dynamic Risk Stratification Framework for Integrating Clinical and
+Multi-Omics Data in Ventilated COVID-19 Patients".
 
-**Status:** Draft. Not yet cleaned for public release.
+Data are not included. Sequencing data are on SRA (see the paper). Clinical data contain
+PHI and are available from the authors.
 
-## Structure
+R/01_preprocessing      decontam, landmark data sets, feature selection
+R/02_landmark_trees     survival trees, IDI bootstrap, permutation tests, Table 1
+R/03_figures            Figs 1 and 3-6
+R/04_revision           analyses added in revision (cross validation, benchmarks,
+                        sensitivity analyses, external cohorts)
+R/05_external_cohorts   HMP2 and TEDDY setup
 
-- `setup/` — environment setup, package loading, paths, and general initialization.
-- `survival_trees/` — landmark dataset creation, clinical-only trees, clin→omics staged trees, pruning, and model fitting.
-- `figures/` — code to reproduce manuscript figures (KM curves, heatmaps, Sankey diagrams, variable importance, etc.).
-- `helpers/` — shared helper functions and small wrappers used across scripts.
-- `data/` *(git-ignored)* — raw and intermediate data (contains PHI; not tracked in git).
+Run the folders in order (05 before 04/18). Scripts in 04 are numbered in the order
+they were run, and some source earlier ones by name. Paths are set at the top of each
+script.
 
-## Running (for future me)
-
-1. Place required raw data files into `data/raw/` (not part of the repo).
-2. Run scripts in logical order:
-   - `setup/*.R`
-   - `cohort_tables/*.R`
-   - `survival_trees/*.R`
-   - `metrics/*.R`
-   - `figures/*.R`
-3. Within each folder, scripts are numbered to indicate order, e.g.:
-   `00_*` (setup) → `01_*` (cohort/landmarks) → `02_*`–`04_*` (trees) → `05_*` (metrics) → `06_*` (figures).
+Fig 2: 04_revision/38. Table 2: 04_revision/30. Supp Figs 3 and 6: 04_revision/39, 40.

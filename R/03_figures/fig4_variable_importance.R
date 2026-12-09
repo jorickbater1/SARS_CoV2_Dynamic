@@ -7,9 +7,27 @@ library(grid)
 library(cowplot)
 
 # -------------------------------------------------------------------------
+# 0. PRIMARY-SPLIT IMPORTANCE HELPER (deviance drop, no surrogates)
+# -------------------------------------------------------------------------
+primary_importance <- function(fit) {
+  if (is.null(fit) || is.null(fit$frame)) return(numeric(0))
+  fr <- fit$frame
+  if (!nrow(fr)) return(numeric(0))
+  nodes <- as.integer(rownames(fr))
+  dev   <- setNames(fr$dev, nodes)
+  int   <- fr$var != "<leaf>"
+  if (!any(int)) return(numeric(0))
+  vars  <- as.character(fr$var[int])
+  imp   <- vapply(nodes[int], function(n) {
+    k <- as.character(c(2 * n, 2 * n + 1))
+    if (all(k %in% names(dev))) dev[[as.character(n)]] - sum(dev[k]) else 0
+  }, numeric(1))
+  tapply(imp, vars, sum)
+}
+
+# -------------------------------------------------------------------------
 # 1. DATA AGGREGATION
 # -------------------------------------------------------------------------
-# --- Load tree RDS files ---
 locf_trees_clinonly4   <- readRDS("locf_trees_clinonly4.rds")
 locf_trees_omics4      <- readRDS("locf_trees_omics4.rds")
 locf_trees_clin_micro4 <- readRDS("locf_trees_clin_micro4.rds")
@@ -36,11 +54,9 @@ tree_sources <- list(
 
 LM_levels <- paste0("LM_", c(7, 14, 21, 28, 35, 42))
 
+# CHANGED: pull names from primary_importance() instead of variable.importance
 all_vars <- lapply(tree_sources, function(lst) {
-  lapply(lst, function(fit) {
-    if (is.null(fit) || is.null(fit$variable.importance)) return(character(0))
-    names(fit$variable.importance)
-  })
+  lapply(lst, function(fit) names(primary_importance(fit)))
 })
 all_vars <- unique(unlist(all_vars, use.names = FALSE))
 
@@ -55,8 +71,8 @@ imp_long <- lapply(names(tree_sources), function(src_name) {
       importance = 0,
       stringsAsFactors = FALSE
     )
-    if (!is.null(fit) && !is.null(fit$variable.importance)) {
-      vi <- fit$variable.importance
+    vi <- primary_importance(fit)              # CHANGED
+    if (length(vi)) {
       df0$importance[match(names(vi), df0$variable)] <- as.numeric(vi)
     }
     max_imp <- max(df0$importance, na.rm = TRUE)
@@ -70,16 +86,11 @@ imp_long <- lapply(names(tree_sources), function(src_name) {
 # -------------------------------------------------------------------------
 # 2. VARIABLE CLASSIFICATION
 # -------------------------------------------------------------------------
-
-# Build reference sets from the data processing environment
 clin_vars_ref <- unique(c(numericcov, categoricalcov))
 clin_slope_ref <- paste0(clin_vars_ref, "_slope")
 
-# Gene names as they appear after make.names()
 gene_ref <- make.names(rownames(transcriptome_matrix), unique = FALSE)
 
-# Taxa names appear as make.names() versions, with _clr suffix for CLR
-# Pull all taxa that appeared across any landmark
 taxa_ref_bin <- unique(unlist(lapply(lm_feature_selections, function(f)
   make.names(f$taxa, unique = FALSE))))
 taxa_ref_clr <- paste0(taxa_ref_bin, "_clr")
@@ -87,23 +98,20 @@ taxa_ref_clr <- paste0(taxa_ref_bin, "_clr")
 imp_long <- imp_long %>%
   mutate(
     mode      = ifelse(grepl("^LOCF", tree_set), "LOCF", "SLOPE"),
-    var_base  = sub("_slope$", "", variable),   # strip slope suffix for lookup
-    var_base  = sub("_clr$",   "", var_base),   # strip clr suffix for lookup
+    var_base  = sub("_slope$", "", variable),
+    var_base  = sub("_clr$",   "", var_base),
     type = case_when(
       variable %in% c(clin_vars_ref, clin_slope_ref)              ~ "Clinical",
       variable %in% c(taxa_ref_bin,  taxa_ref_clr)                ~ "Microbiome",
       var_base %in% taxa_ref_bin                                   ~ "Microbiome",
       variable %in% gene_ref | var_base %in% gene_ref             ~ "Transcriptome",
-      # fallback: _clr suffix = microbiome CLR
       grepl("_clr$", variable)                                     ~ "Microbiome",
-      # fallback: all-uppercase short token = likely gene
       grepl("^[A-Z][A-Z0-9]{1,7}$", variable)                    ~ "Transcriptome",
       TRUE                                                          ~ "Clinical"
     )
   ) %>%
   dplyr::select(-var_base)
 
-# Feature types each tree_set could actually fit
 tree_set_types <- list(
   LOCF_clin        = "Clinical",
   LOCF_omics       = c("Microbiome", "Transcriptome"),
@@ -121,10 +129,10 @@ imp_long <- imp_long %>%
                         tree_set, type),
     imp_scaled = ifelse(available, imp_scaled, NA_real_)
   )
+
 # -------------------------------------------------------------------------
 # 3. TOP 10 PER TYPE SELECTION
 # -------------------------------------------------------------------------
-
 get_top10_per_type <- function(df) {
   df %>%
     group_by(variable, type) %>%
@@ -150,7 +158,6 @@ var_order_slope <- make_var_order(top10_slope)
 # -------------------------------------------------------------------------
 # 4. PREPARE LABELS
 # -------------------------------------------------------------------------
-
 facet_labels <- c(
   "LOCF_clin"        = "Clinical",
   "LOCF_omics"       = "Omics",
@@ -174,7 +181,6 @@ imp_long <- imp_long %>%
 # -------------------------------------------------------------------------
 # 5. PLOTTING FUNCTION
 # -------------------------------------------------------------------------
-
 type_colors <- c(
   "Clinical"      = "black",
   "Microbiome"    = "#D55E00",
@@ -193,14 +199,13 @@ create_heatmap_top10 <- function(data, var_order_df) {
   axis_labels <- var_levels %>%
     gsub("[_.-]", " ", .) %>%
     gsub("\\b(\\w)", "\\U\\1", ., perl = TRUE) %>%
-    gsub("(?i)o2\\b", "O2", ., perl = TRUE)   # fix o2 anywhere it ends a word (Fio2 -> FiO2)
+    gsub("(?i)o2\\b", "O2", ., perl = TRUE)
   
   axis_colors <- type_colors[
     var_order_df$type[match(var_levels, as.character(var_order_df$variable))]
   ]
   names(axis_colors) <- var_levels
   
-  # NEW: italic for omics, plain for clinical
   axis_faces <- ifelse(
     var_order_df$type[match(var_levels, as.character(var_order_df$variable))] == "Clinical",
     "plain", "italic"
@@ -271,7 +276,6 @@ create_heatmap_top10 <- function(data, var_order_df) {
 # -------------------------------------------------------------------------
 # 6. GENERATE & COMBINE
 # -------------------------------------------------------------------------
-
 p_locf <- create_heatmap_top10(
   imp_long %>% filter(mode == "LOCF"),
   var_order_locf)
@@ -288,17 +292,17 @@ p_combined <- (p_locf / p_slope) +
     plot.tag        = element_text(size = 18, face = "bold"),
     legend.position = "right"
   )
-# -------------------------------------------------------------------------
-# 7. SAVE
-# -------------------------------------------------------------------------
 
+# -------------------------------------------------------------------------
+# 7. SAVE  (CHANGED filenames)
+# -------------------------------------------------------------------------
 ggsave(
-  "Figure_VarImp_Top10perType.pdf",
+  "Figure_VarImp_Top10perType_primarysplit.pdf",
   p_combined, width = 16, height = 18, device = cairo_pdf
 )
 
 ggsave(
-  "Figure_VarImp_Top10perType.png",
+  "Figure_VarImp_Top10perType_primarysplit.png",
   p_combined, width = 16, height = 18, dpi = 300, bg = "white"
 )
 

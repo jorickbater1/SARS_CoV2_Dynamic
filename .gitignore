@@ -1,0 +1,13 @@
+data/
+revision_out/
+*.rds
+*.RData
+*.rda
+*.csv
+*.txt
+*.png
+*.pdf
+.Rhistory
+.RData
+.Rproj.user/
+.DS_Store

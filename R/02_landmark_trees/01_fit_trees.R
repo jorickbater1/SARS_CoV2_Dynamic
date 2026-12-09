@@ -3,14 +3,11 @@ library(dplyr)
 library(tidyr)
 library(phyloseq)
 library(edgeR)
-library(compositions)
 library(rpart)
 library(rpart.plot)
 library(tibble)
 library(vegan)
 library(MOFA2)
-
-# setwd("~/wd")
 
 # ---- Load data ----
 longclin  <- read.csv("day_by_day_output.csv")
@@ -187,7 +184,7 @@ for (tt in all_t) {
 }
 
 # ================================================================
-# DOMAIN FEATURE LISTS
+# DOMAIN FEATURE LISTS (Supp Table 8)
 # ================================================================
 supp8 <- read.csv("supp_table8_features.csv", stringsAsFactors = FALSE)
 
@@ -204,6 +201,7 @@ domain_genes_all <- intersect(supp8_genes, rownames(transcriptome_matrix))
 cat(sprintf("Supp 8 features loaded | taxa patterns: %d (matched: %d) | genes: %d (matched: %d)\n",
             length(supp8_taxa_patterns), length(domain_taxa_all),
             length(supp8_genes),         length(domain_genes_all)))
+
 # ================================================================
 # CLINICAL DATA
 # ================================================================
@@ -678,4 +676,413 @@ saveRDS(lm_locf_sets, file = "lm_locf_sets_mefandbsv.rds")
 saveRDS(lm_locf_sets_sofa, file = "lm_locf_sets_sofa_mefandbsv.rds")
 saveRDS(lm_slope_sets, file = "lm_slope_sets_mefandbsv.rds")
 saveRDS(lm_slope_sets_sofa, file = "lm_slope_sets_sofa_mefandbsv.rds")
+
+library(survival)
+library(rpart)
+library(dplyr)
+library(gt)
+
+# ---- helpers ---------------------------------------------------------------
+
+logrank_chisq <- function(time, status, grp) {
+  if (is.null(grp) || length(unique(grp)) < 2L) return(0)
+  s <- try(survival::survdiff(Surv(time, status) ~ grp), silent = TRUE)
+  if (inherits(s, "try-error")) return(0)
+  unname(if (is.null(s$chisq)) 0 else s$chisq)
+}
+
+leaf_deviance <- function(fit) {
+  if (is.null(fit) || is.null(fit$frame)) return(NA_real_)
+  fr <- fit$frame
+  sum(fr$dev[fr$var == "<leaf>"])
+}
+
+grab_var_explained <- function(fit) {
+  if (is.null(fit) || is.null(fit$frame)) return(NA_real_)
+  fr <- fit$frame
+  root_dev <- fr$dev[1]
+  leaf_dev <- sum(fr$dev[fr$var == "<leaf>"])
+  if (is.na(root_dev) || root_dev == 0) return(NA_real_)
+  1 - (leaf_dev / root_dev)
+}
+
+grab_xerror <- function(fit) {
+  if (is.null(fit) || is.null(fit$cptable)) return(NA_real_)
+  suppressWarnings(min(fit$cptable[, "xerror"], na.rm = TRUE))
+}
+
+leaf_event_spread <- function(fit) {
+  if (is.null(fit$y) || is.null(fit$where)) return(NA_real_)
+  status <- fit$y[, 2]
+  grp    <- fit$where
+  leaf_rates <- tapply(status, grp, function(z) mean(z, na.rm = TRUE))
+  leaf_rates <- as.numeric(leaf_rates)
+  if (!length(leaf_rates) || all(is.na(leaf_rates))) return(NA_real_)
+  if (length(leaf_rates) <= 1L) return(0)
+  max(leaf_rates, na.rm = TRUE) - min(leaf_rates, na.rm = TRUE)
+}
+
+split_vars_of_fit <- function(fit) {
+  if (is.null(fit) || is.null(fit$frame)) return(character(0))
+  as.character(fit$frame$var[fit$frame$var != "<leaf>"])
+}
+
+# fit rpart with maxdepth=2 (max 4 leaves), fall back to no-split if error
+fit_rpart_4leaves <- function(formula, data, ...) {
+  fit <- try(rpart(formula, data = data, method = "exp",
+                   control = rpart.control(maxdepth = 2), ...),
+             silent = TRUE)
+  if (inherits(fit, "try-error")) return(NULL)
+  fit
+}
+
+# staged clin+omics: 1 clin split (maxdepth=1) then omics (maxdepth=2)
+build_staged_clin_omics <- function(df_use, clin_pool, omic_pool) {
+  
+  time   <- df_use$intub_to_event
+  status <- df_use$outcome_60daydeath
+  
+  ## 1) clinical-only, maxdepth=1
+  fit_clin <- try(rpart(
+    Surv(intub_to_event, outcome_60daydeath) ~ .,
+    data    = df_use[, c("intub_to_event", "outcome_60daydeath", clin_pool), drop = FALSE],
+    method  = "exp",
+    control = rpart.control(maxdepth = 1)
+  ), silent = TRUE)
+  
+  if (inherits(fit_clin, "try-error") || is.null(fit_clin$frame)) {
+    return(list(clin = NULL, combined = NULL,
+                logrank_before = NA, logrank_after = NA,
+                vexp_before = NA, vexp_after = NA,
+                evsp_before = NA, evsp_after = NA))
+  }
+  
+  base_lr   <- logrank_chisq(time, status, factor(fit_clin$where))
+  base_vexp <- grab_var_explained(fit_clin)
+  base_evsp <- leaf_event_spread(fit_clin)
+  clin_used <- split_vars_of_fit(fit_clin)
+  
+  if (!length(clin_used)) {
+    return(list(clin = fit_clin, combined = NULL,
+                logrank_before = base_lr, logrank_after = base_lr,
+                vexp_before = base_vexp, vexp_after = base_vexp,
+                evsp_before = base_evsp, evsp_after = base_evsp))
+  }
+  
+  ## 2) combined: anchor clin + omics, maxdepth=2
+  anchor_clin     <- intersect(clin_used, names(df_use))
+  omic_vars_in_df <- intersect(names(df_use), omic_pool)
+  
+  if (!length(anchor_clin) || !length(omic_vars_in_df)) {
+    return(list(clin = fit_clin, combined = NULL,
+                logrank_before = base_lr, logrank_after = base_lr,
+                vexp_before = base_vexp, vexp_after = base_vexp,
+                evsp_before = base_evsp, evsp_after = base_evsp))
+  }
+  
+  all_vars <- setdiff(c(anchor_clin, omic_vars_in_df),
+                      c("intub_to_event", "outcome_60daydeath"))
+  
+  fit_comb <- try(rpart(
+    Surv(intub_to_event, outcome_60daydeath) ~ .,
+    data    = df_use[, c("intub_to_event", "outcome_60daydeath", all_vars), drop = FALSE],
+    method  = "exp",
+    control = rpart.control(maxdepth = 2)
+  ), silent = TRUE)
+  
+  if (inherits(fit_comb, "try-error") || is.null(fit_comb$frame)) {
+    return(list(clin = fit_clin, combined = NULL,
+                logrank_before = base_lr, logrank_after = base_lr,
+                vexp_before = base_vexp, vexp_after = base_vexp,
+                evsp_before = base_evsp, evsp_after = base_evsp))
+  }
+  
+  sv <- split_vars_of_fit(fit_comb)
+  valid <- length(sv) > 0 &&
+    all(anchor_clin %in% sv) &&
+    any(sv %in% omic_vars_in_df)
+  
+  if (!valid) {
+    list(clin = fit_clin, combined = NULL,
+         logrank_before = base_lr, logrank_after = base_lr,
+         vexp_before = base_vexp, vexp_after = base_vexp,
+         evsp_before = base_evsp, evsp_after = base_evsp)
+  } else {
+    best_m <- list(
+      logrank       = logrank_chisq(time, status, factor(fit_comb$where)),
+      var_explained = grab_var_explained(fit_comb),
+      evsp          = leaf_event_spread(fit_comb)
+    )
+    list(clin = fit_clin, combined = fit_comb,
+         logrank_before = base_lr,        logrank_after = best_m$logrank,
+         vexp_before    = base_vexp,      vexp_after    = best_m$var_explained,
+         evsp_before    = base_evsp,      evsp_after    = best_m$evsp)
+  }
+}
+
+count_splits_leaves_staged <- function(obj) {
+  fit <- if (!is.null(obj$combined) && !is.null(obj$combined$frame)) obj$combined else obj$clin
+  if (is.null(fit) || is.null(fit$frame)) return(list(n_splits = 0L, n_leaves = 1L))
+  list(
+    n_splits = min(3L, sum(fit$frame$var != "<leaf>")),
+    n_leaves  = min(4L, sum(fit$frame$var == "<leaf>"))
+  )
+}
+
+# ---- main loop -------------------------------------------------------------
+
+locf_trees_clin_omics   <- list()
+locf_trees_clin_omics4  <- list()
+locf_trees_clinonly     <- list()
+locf_trees_clinonly4    <- list()
+locf_trees_omics4       <- list()
+locf_trees_clin_micro4  <- list()
+
+slope_trees_clin_omics  <- list()
+slope_trees_clin_omics4 <- list()
+slope_trees_clinonly    <- list()
+slope_trees_clinonly4   <- list()
+slope_trees_omics4      <- list()
+slope_trees_clin_micro4 <- list()
+
+vars_to_exclude <- c("intub_to_event", "outcome_60daydeath", "time_from_landmark",
+                     "landmark_time", "last_omics_day", "subject_id",
+                     "post_intub_daynum", "days_since_omics")
+
+for (nm in names(lm_locf_sets)) {
+  
+  gene_names_to_exclude  <- make.names(lm_feature_selections[[nm]]$genes)
+  gene_slopes_to_exclude <- paste0(gene_names_to_exclude, "_slope")
+  all_genes_and_slopes   <- c(gene_names_to_exclude, gene_slopes_to_exclude)
+  
+  # ==========================================================================
+  # MODE 1: LOCF
+  # ==========================================================================
+  df     <- lm_locf_sets[[nm]]
+  df     <- df[!is.na(df$intub_to_event) & !is.na(df$outcome_60daydeath), , drop = FALSE]
+  df_use <- df[, setdiff(names(df), c("subject_id", "post_intub_daynum")), drop = FALSE]
+  
+  clin_pool       <- intersect(names(df_use), c(numericcov, categoricalcov))
+  omic_pool       <- setdiff(names(df_use), c(clin_pool, vars_to_exclude))
+  clin_micro_pool <- setdiff(c(clin_pool, omic_pool), gene_names_to_exclude)
+  
+  make_f <- function(vars)
+    as.formula(paste("Surv(intub_to_event, outcome_60daydeath) ~",
+                     paste(vars, collapse = " + ")))
+  
+  # 1. clin-only, maxdepth=1
+  locf_trees_clinonly[[nm]] <- try(rpart(
+    make_f(clin_pool), data = df_use, method = "exp",
+    control = rpart.control(maxdepth = 1)), silent = TRUE) |>
+    (\(x) if (inherits(x, "try-error")) NULL else x)()
+  
+  # 2. clin-only, maxdepth=2 (≤4 leaves)
+  locf_trees_clinonly4[[nm]] <- fit_rpart_4leaves(make_f(clin_pool), df_use)
+  
+  # 3. staged clin+omics
+  locf_trees_clin_omics[[nm]] <- build_staged_clin_omics(df_use, clin_pool, omic_pool)
+  
+  # 4. non-staged clin+omics, maxdepth=2
+  if (length(omic_pool) > 0L)
+    locf_trees_clin_omics4[[nm]] <- fit_rpart_4leaves(
+      make_f(c(clin_pool, omic_pool)), df_use)
+  
+  # 5. omics-only, maxdepth=2
+  if (length(omic_pool) > 0L)
+    locf_trees_omics4[[nm]] <- fit_rpart_4leaves(make_f(omic_pool), df_use)
+  
+  # 6. clin+micro, maxdepth=2
+  if (length(clin_micro_pool) > 0L)
+    locf_trees_clin_micro4[[nm]] <- fit_rpart_4leaves(make_f(clin_micro_pool), df_use)
+  
+  # ==========================================================================
+  # MODE 2: SLOPE
+  # ==========================================================================
+  df2     <- lm_slope_sets[[nm]]
+  df2     <- df2[!is.na(df2$intub_to_event) & !is.na(df2$outcome_60daydeath), , drop = FALSE]
+  df2_use <- df2[, setdiff(names(df2), c("subject_id", "post_intub_daynum")), drop = FALSE]
+  
+  clin_slopes      <- grep("_slope$", names(df2_use), value = TRUE)
+  clin_slopes_only <- intersect(clin_slopes, paste0(numericcov, "_slope"))
+  clin_pool2       <- c(intersect(names(df2_use), c(numericcov, categoricalcov)), clin_slopes_only)
+  omic_pool2       <- setdiff(names(df2_use), c(clin_pool2, vars_to_exclude))
+  clin_micro_pool2 <- setdiff(c(clin_pool2, omic_pool2), all_genes_and_slopes)
+  
+  make_f2 <- function(vars)
+    as.formula(paste("Surv(intub_to_event, outcome_60daydeath) ~",
+                     paste(vars, collapse = " + ")))
+  
+  # 1. slope clin-only, maxdepth=1
+  slope_trees_clinonly[[nm]] <- try(rpart(
+    make_f2(clin_pool2), data = df2_use, method = "exp",
+    control = rpart.control(maxdepth = 1)), silent = TRUE) |>
+    (\(x) if (inherits(x, "try-error")) NULL else x)()
+  
+  # 2. slope clin-only, maxdepth=2
+  slope_trees_clinonly4[[nm]] <- fit_rpart_4leaves(make_f2(clin_pool2), df2_use)
+  
+  # 3. staged clin+omics
+  slope_trees_clin_omics[[nm]] <- build_staged_clin_omics(df2_use, clin_pool2, omic_pool2)
+  
+  # 4. non-staged clin+omics, maxdepth=2
+  if (length(omic_pool2) > 0L)
+    slope_trees_clin_omics4[[nm]] <- fit_rpart_4leaves(
+      make_f2(c(clin_pool2, omic_pool2)), df2_use)
+  
+  # 5. omics-only, maxdepth=2
+  if (length(omic_pool2) > 0L)
+    slope_trees_omics4[[nm]] <- fit_rpart_4leaves(make_f2(omic_pool2), df2_use)
+  
+  # 6. clin+micro, maxdepth=2
+  if (length(clin_micro_pool2) > 0L)
+    slope_trees_clin_micro4[[nm]] <- fit_rpart_4leaves(make_f2(clin_micro_pool2), df2_use)
+}
+
+# LOCF trees
+saveRDS(locf_trees_clin_omics,   "locf_trees_clin_omics.rds")
+saveRDS(locf_trees_clin_omics4,  "locf_trees_clin_omics4.rds")
+saveRDS(locf_trees_clinonly,     "locf_trees_clinonly.rds")
+saveRDS(locf_trees_clinonly4,    "locf_trees_clinonly4.rds")
+saveRDS(locf_trees_omics4,       "locf_trees_omics4.rds")
+saveRDS(locf_trees_clin_micro4,  "locf_trees_clin_micro4.rds")
+
+# Slope trees
+saveRDS(slope_trees_clin_omics,   "slope_trees_clin_omics.rds")
+saveRDS(slope_trees_clin_omics4,  "slope_trees_clin_omics4.rds")
+saveRDS(slope_trees_clinonly,     "slope_trees_clinonly.rds")
+saveRDS(slope_trees_clinonly4,    "slope_trees_clinonly4.rds")
+saveRDS(slope_trees_omics4,       "slope_trees_omics4.rds")
+saveRDS(slope_trees_clin_micro4,  "slope_trees_clin_micro4.rds")
+
+# ---- summary functions -----------------------------------------------------
+
+summarise_clinonly <- function(lst, mode_label, tree_label = "clinonly") {
+  if (!length(lst)) return(NULL)
+  do.call(rbind, lapply(names(lst), function(nm) {
+    fit <- lst[[nm]]
+    if (is.null(fit) || is.null(fit$frame) || is.null(fit$where) || is.null(fit$y))
+      return(NULL)
+    
+    grp    <- factor(fit$where)
+    time   <- fit$y[, 1]
+    status <- fit$y[, 2]
+    
+    data.frame(
+      landmark          = nm,
+      mode              = mode_label,
+      tree              = tree_label,
+      n_splits          = min(3L, sum(fit$frame$var != "<leaf>")),
+      n_leaves          = min(4L, sum(fit$frame$var == "<leaf>")),
+      split_vars        = paste(split_vars_of_fit(fit), collapse = " > "),
+      logrank           = logrank_chisq(time, status, grp),
+      deviance          = leaf_deviance(fit),
+      xerror            = grab_xerror(fit),
+      var_explained     = grab_var_explained(fit),
+      leaf_event_spread = leaf_event_spread(fit),
+      stringsAsFactors  = FALSE
+    )
+  }))
+}
+
+summarise_staged <- function(lst, mode_label) {
+  if (!length(lst)) return(NULL)
+  do.call(rbind, lapply(names(lst), function(nm) {
+    obj <- lst[[nm]]
+    fit <- if (!is.null(obj$combined) && !is.null(obj$combined$frame)) obj$combined else obj$clin
+    if (is.null(fit) || is.null(fit$frame) || is.null(fit$where) || is.null(fit$y))
+      return(NULL)
+    
+    grp    <- factor(fit$where)
+    time   <- fit$y[, 1]
+    status <- fit$y[, 2]
+    sv     <- split_vars_of_fit(fit)
+    
+    clin_all  <- intersect(sv, c(numericcov, categoricalcov, paste0(numericcov, "_slope")))
+    omics_all <- setdiff(sv, c(clin_all, "intub_to_event", "outcome_60daydeath"))
+    counts    <- count_splits_leaves_staged(obj)
+    
+    data.frame(
+      landmark          = nm,
+      mode              = mode_label,
+      tree              = "clin+omics",
+      n_splits          = counts$n_splits,
+      n_leaves          = counts$n_leaves,
+      split_vars        = paste0(
+        "CLIN: ", paste(clin_all, collapse = " > "),
+        if (length(omics_all)) paste0(" || OMICS: ", paste(omics_all, collapse = " > ")) else ""
+      ),
+      logrank           = logrank_chisq(time, status, grp),
+      deviance          = leaf_deviance(fit),
+      xerror            = grab_xerror(fit),
+      var_explained     = grab_var_explained(fit),
+      leaf_event_spread = leaf_event_spread(fit),
+      stringsAsFactors  = FALSE
+    )
+  }))
+}
+
+# ---- assemble split_summary ------------------------------------------------
+
+split_summary <- do.call(rbind, list(
+  summarise_staged(locf_trees_clin_omics,     "LOCF"),
+  summarise_clinonly(locf_trees_clin_omics4,  "LOCF", "clin+omics4"),
+  summarise_clinonly(locf_trees_clinonly,     "LOCF", "clinonly"),
+  summarise_clinonly(locf_trees_clinonly4,    "LOCF", "clinonly4"),
+  summarise_clinonly(locf_trees_omics4,       "LOCF", "omicsonly4"),
+  summarise_clinonly(locf_trees_clin_micro4,  "LOCF", "clin+micro4"),
+  summarise_staged(slope_trees_clin_omics,    "SLOPE"),
+  summarise_clinonly(slope_trees_clin_omics4, "SLOPE", "clin+omics4"),
+  summarise_clinonly(slope_trees_clinonly,    "SLOPE", "clinonly"),
+  summarise_clinonly(slope_trees_clinonly4,   "SLOPE", "clinonly4"),
+  summarise_clinonly(slope_trees_omics4,      "SLOPE", "omicsonly4"),
+  summarise_clinonly(slope_trees_clin_micro4, "SLOPE", "clin+micro4")
+))
+
+write.csv(split_summary, "split_summary.csv", row.names = FALSE)
+
+# # ---- mean metrics table ----------------------------------------------------
+# 
+# mean_metrics_table <- split_summary %>%
+#   dplyr::select(mode, tree, logrank, deviance, xerror, var_explained, leaf_event_spread) %>%
+#   mutate(
+#     tree = factor(tree, levels = c("clinonly", "clinonly4", "omicsonly4",
+#                                    "clin+micro4", "clin+omics", "clin+omics4")),
+#     mode = factor(mode, levels = c("LOCF", "SLOPE"))
+#   ) %>%
+#   group_by(tree, mode) %>%
+#   summarise(
+#     mean_logrank          = mean(logrank,           na.rm = TRUE),
+#     mean_deviance         = mean(deviance,          na.rm = TRUE),
+#     mean_xerror           = mean(xerror,            na.rm = TRUE),
+#     mean_var_explained    = mean(var_explained,     na.rm = TRUE),
+#     mean_eventrate_spread = mean(leaf_event_spread, na.rm = TRUE),
+#     .groups = "drop"
+#   ) %>%
+#   mutate(across(where(is.numeric), ~ signif(.x, 2)))
+# 
+# gt_mean_metrics <- mean_metrics_table %>%
+#   gt() %>%
+#   fmt_number(columns = where(is.numeric), decimals = 2,
+#              drop_trailing_zeros = TRUE, use_seps = TRUE) %>%
+#   tab_options(
+#     table.font.size                   = px(12),
+#     heading.title.font.size           = px(14),
+#     column_labels.font.weight         = "bold",
+#     data_row.padding                  = px(4),
+#     table.width                       = pct(100),
+#     table.border.top.style            = "none",
+#     table.border.bottom.style         = "solid",
+#     table.border.bottom.width         = px(1),
+#     table.border.bottom.color         = "black",
+#     column_labels.border.bottom.style = "solid",
+#     column_labels.border.bottom.width = px(1),
+#     column_labels.border.bottom.color = "black"
+#   ) %>%
+#   cols_align(align = "center", columns = where(is.numeric))
+# 
+# gtsave(data = gt_mean_metrics, filename = "mean_metrics_table.png")
+# 
+# # write.csv(split_summary, "split_summary_bsv.csv", row.names = FALSE)
+# # write.csv(split_summary, "split_summary_mef.csv", row.names = FALSE)
+# # write.csv(split_summary, "split_summary_mefbsv.csv", row.names = FALSE)
 

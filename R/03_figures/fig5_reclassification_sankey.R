@@ -20,7 +20,7 @@ get_model_comparison <- function(lm_name) {
   tree_para <- slope_trees_clin_omics4[[lm_name]] # Parallel
   
   # 3. Predict Leaves & Map to Risk Labels (Low/Med/High)
-  # Helper to map leaf -> risk label
+  # Helper to map leaf to risk label
   get_labels <- function(tree, data) {
     leaves <- rpart.predict(tree, data, type = "vector")
     # Calculate risk per leaf to order them

@@ -20,12 +20,12 @@ if (!file.exists(dec)) writeLines(c(paste("Declared:", format(Sys.time())),
   "SIM: plasmode on HMP2 omics; null, clinical only, omics signal; n = 150 and 300; 3-, 5-, 10-fold; 30 seeds;",
   "     rejection rate of the HR test (p < 0.05, HR > 1) and mean tier gain, all variants reported."), dec)
 
-# ---- external-cohort helpers (script 18 loaded in its own environment) --------------------------------
+# External-cohort helpers (script 18 loaded in its own environment)
 EXT <- new.env(parent = globalenv())
 assign("EXT_DEFINE_ONLY", TRUE, envir = EXT); assign("EXT_OVERRIDES", list(EXT_CORES = 1, EXT_OUT = file.path(OUT_DIR, "ext")), envir = EXT)
 sys.source("18_external_cohorts.R", envir = EXT)
 lgz <- function(x) as.numeric(scale(qlogis(pmin(pmax(x, 0.005), 0.995))))
-# time-aware HR on external-cohort predictions (landmark specs only; times are from the landmark)
+# time-aware HR on external-cohort predictions (landmark specs only. Times are from the landmark)
 hr_ext <- function(P, specs) {
   P <- P[!grepl("^S_", P$spec), ]
   P$subject <- mapply(function(sn, r) specs[[sn]]$subject_id[r], P$spec, P$row_id)
@@ -38,9 +38,7 @@ hr_ext <- function(P, specs) {
   }))
 }
 
-# ==============================================================================
-# EXT: TEDDY and HMP2 with the declared 10-fold design
-# ==============================================================================
+# TEDDY and HMP2 with the 10-fold design
 step9("EXT", {
   assign("EXT_K", 10, envir = EXT)
   for (nm in c("TEDDY", "HMP2")) {
@@ -72,9 +70,7 @@ step9("EXT", {
   print(HR, digits = 3)
 })
 
-# ==============================================================================
-# PERM: COVID permutation test for the 10-fold headline
-# ==============================================================================
+# COVID permutation test for the 10-fold headline
 perm10 <- function(seed) {
   if (!is.null(seed)) permute_omics(seed); on.exit(restore_omics())
   fid <- make_folds(VAL_SUBJ$strat, 10, VAL_SEED + 1000 + 1)              # = declared rerun, repeat 1
@@ -115,9 +111,7 @@ step9("PERM", {
   print(pv, digits = 3)
 })
 
-# ==============================================================================
-# SIM: does the HR test hold its error rate, and which CV design is best?
-# ==============================================================================
+# Does the HR test hold its error rate, and which CV design is best?
 step9("SIM", {
   if (!file.exists("hmp2_setup_cache.rds")) stop("hmp2_setup_cache.rds not found")
   base <- as.data.frame(readRDS("hmp2_setup_cache.rds")$datasets[["8"]]); base <- base[, grep("_(tm|gm)$", names(base)), drop = FALSE]

@@ -13,7 +13,7 @@ cidx1 <- function(t, s, r) { ok <- !is.na(r); if (length(unique(r[ok])) < 2) ret
   tryCatch(survival::concordance(Surv(t[ok], s[ok]) ~ r[ok], reverse = TRUE)$concordance, error = function(e) NA_real_) }
 lrd <- function(t, s, g) tryCatch(unname(logrank_per_df(t, s, g)[["chisq_per_df"]]), error = function(e) NA_real_)
 
-# ---- stacked landmark data (same construction as night 8 SUPER) -----------------------
+# Stacked landmark data (same construction as night 8 SUPER)
 trS <- build_lm_union(S_ALL, LMS, "bsv_apriori", f_apriori(), slopes = FALSE)
 cmap0 <- c(setNames(rep("taxon", length(trS$colmap$taxa)), unname(trS$colmap$taxa)),
            setNames(rep("gene",  length(trS$colmap$genes)), unname(trS$colmap$genes)))
@@ -37,7 +37,7 @@ cox1 <- function(D, fo) tryCatch(suppressWarnings(survival::coxph(fo, data = D))
 tidy1 <- function(f, term) { if (is.null(f) || !term %in% names(coef(f))) return(c(log_hr = NA, se = NA, p = NA))
   b <- unname(coef(f)[term]); se <- sqrt(diag(f$var))[which(names(coef(f)) == term)]; c(log_hr = b, se = se, p = 2 * pnorm(-abs(b / se))) }
 
-# ---- Q1 indicator direction ------------------------------------------------------------
+# Indicator direction
 step("Q1 indicator", {
   out <- dplyr::bind_rows(lapply(c(LMS, 0), function(tt) {
     D <- if (tt == 0) ST else ST[ST$lm == tt, ]; st <- if (tt == 0) " + strata(lm) + cluster(subject_id)" else ""
@@ -51,7 +51,7 @@ step("Q1 indicator", {
   print(out, digits = 3)
 })
 
-# ---- Q2 / Q3 supermodel: wave 2 replication and module score ----------------------------------
+# Supermodel: wave 2 replication and module score
 step("Q2 Q3 supermodel", {
   sm <- function(D, v) { f <- cox1(D[!is.na(D[[v]]), ], as.formula(paste0("Surv(tstart, tstop, status) ~ `", v, "` + strata(lm) + cluster(subject_id)")))
     tidy1(f, if (is.null(f)) v else names(coef(f))[1]) }
@@ -69,7 +69,7 @@ step("Q2 Q3 supermodel", {
   nlog("  wave 2: genes p < .05 = ", sum(res$p_wave2 < .05, na.rm = TRUE), " of ", sum(!is.na(res$p_wave2)), " (", round(.05 * sum(!is.na(res$p_wave2)), 1), " expected); q < .10 = ", sum(res$q_wave2 < .1, na.rm = TRUE))
 })
 
-# ---- night 4 A predictions for Q4 to Q6 ------------------------------------------------------
+# Night 4 A predictions for Q4 to Q6
 fA <- list.files(N4_CK, "^A_cv5_r\\d+\\.rds$", full.names = TRUE)
 PA <- dplyr::bind_rows(lapply(fA, function(f) readRDS(f)$P)); PA$rep <- as.integer(PA$rep); PA$status <- as.integer(PA$status == 1)
 PA <- PA[PA$model %in% c("clinonly4", "staged_apriori", "parallel_apriori") & PA$spec %in% paste0("LM_", LMS), ]
@@ -85,7 +85,7 @@ gain_tab <- function(P, label) {
       idi = mean(idi, na.rm = TRUE), d_lr_tier = mean(d_lr_tier, na.rm = TRUE), d_cindex = mean(d_cindex, na.rm = TRUE), .groups = "drop")
 }
 
-# ---- Q4 fresh vs old omics --------------------------------------------------------------------
+# Fresh vs old omics
 step("Q4 sample age", {
   out <- dplyr::bind_rows(
     gain_tab(PA[!is.na(PA$sample_age) & PA$sample_age <= 7, ], "omics <= 7 days old"),
@@ -96,7 +96,7 @@ step("Q4 sample age", {
   print(as.data.frame(out[out$model == "staged_apriori", ]), digits = 3)
 })
 
-# ---- Q5 shorter horizon -----------------------------------------------------------------------
+# Shorter horizon
 step("Q5 28 day horizon", {
   P28 <- PA; cut <- P28$lm + 28; ev <- P28$status == 1 & P28$time <= cut
   P28$status <- as.integer(ev); P28$time <- pmin(P28$time, cut)
@@ -105,7 +105,7 @@ step("Q5 28 day horizon", {
   print(as.data.frame(out[out$model == "staged_apriori", ]), digits = 3)
 })
 
-# ---- Q6 out-of-fold gene score added to the clinical tree -----------------------------------
+# Out-of-fold gene score added to the clinical tree
 step("Q6 gene score", {
   gz <- intersect(gcols, names(ST)); C0 <- PA[PA$model == "clinonly4", ]
   rows <- list()

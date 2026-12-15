@@ -18,7 +18,7 @@ sets <- readRDS("lm_slope_sets_mefandbsv.rds")
 tc   <- readRDS("slope_trees_clinonly4.rds")
 tp   <- readRDS("slope_trees_clin_omics4.rds")
 
-# ---- helpers ------------------------------------------------------------------
+# Helpers
 prep <- function(l) {
   df <- as.data.frame(dplyr::ungroup(sets[[l]]))
   df <- df[!is.na(df$intub_to_event) & !is.na(df$outcome_60daydeath), ]
@@ -54,7 +54,7 @@ refit <- function(fit, df) {
 }
 vars_of <- function(fit) attr(terms(fit), "term.labels")
 
-# ---- A. permutations ---------------------------------------------------------------
+# Permutations
 cat("\n================ A. Table 1 permutation check (parallel tree, SLOPE) ================\n")
 DATA <- setNames(lapply(LMS, prep), LMS)
 rm(sets); invisible(gc())                                 # free the full landmark object
@@ -66,7 +66,7 @@ for (l in LMS) {
   omic <- intersect(omic, names(df))
   cat(sprintf("\n%s: n = %d, deaths = %d, omics columns permuted = %d\n", l, nrow(df), sum(y), length(omic)))
 
-  # 1) does refitting on the real data reproduce the saved tree?
+  # Does refitting on the real data reproduce the saved tree?
   tp0 <- refit(tp[[l]], df)
   same <- isTRUE(all.equal(lr_df(tp0, df), lr_df(tp[[l]], df)))
   cat("   refit reproduces saved parallel tree:", same, "\n")
@@ -79,7 +79,7 @@ for (l in LMS) {
   cat(sprintf("   observed LR gain %.2f (Table 1: %.2f) | IDI km %.3f, rate %.3f (Table 1: %.2f)\n",
               obs_lr, t1$lr_gain, obs_km, obs_rt, t1$idi_gain))
 
-  # 2) permutations: shuffle the omics block across patients, refit, recompute gains
+  # Permutations: shuffle the omics block across patients, refit, recompute gains
   one <- function(b) {
     d <- df; d[, omic] <- df[sample.int(nrow(df)), omic, drop = FALSE]
     f <- tryCatch(refit(tp[[l]], d), error = function(e) NULL)
@@ -108,7 +108,7 @@ print(do.call(rbind, res), row.names = FALSE, digits = 3)
 cat("Note: use the IDI column (km or rate) whose observed value matches Table 1.\n")
 cat("If perm_lr_median is ~0 at every landmark and every p is 1/(B+1), the permutation is degenerate.\n")
 
-# ---- B. where do Supplementary Table 11 and the staged tree come from? ---------------
+# Where do Supplementary Table 11 and the staged tree come from?
 cat("\n================ B. Sources for Supplementary Table 11 and the staged tree ================\n")
 rs <- list.files(".", pattern = "\\.R$", recursive = TRUE)
 rs <- rs[!grepl("_ck/", rs)]

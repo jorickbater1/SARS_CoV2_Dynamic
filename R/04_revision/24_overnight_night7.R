@@ -6,7 +6,7 @@ N6_PERM_B <- 1000                         # forced: an old value left in the ses
 if (exists("N7_PERM_TARGET")) N6_PERM_B <- N7_PERM_TARGET
 if (!exists("N7_RUN_E"))  N7_RUN_E  <- TRUE
 
-N4_OVERRIDES <- list(N4_PERM_B = 40)          # helpers only; night 4 jobs are saved and skip
+N4_OVERRIDES <- list(N4_PERM_B = 40)          # helpers only. Night 4 jobs are saved and skip
 source("14_overnight_night4.R")
 rm(N4_OVERRIDES)
 
@@ -24,7 +24,7 @@ lr_df <- function(t, s, g, rho = 0) {
   sd <- tryCatch(survival::survdiff(Surv(t[ok], s[ok]) ~ g, rho = rho), error = function(e) NULL)
   if (is.null(sd)) NA_real_ else unname(sd$chisq / (length(sd$n) - 1))
 }
-# tiers -> low / medium / high (works for labels or integer ranks; set inside each training fold)
+# tiers to low / medium / high (works for labels or integer ranks. Set inside each training fold)
 tier3 <- function(x) {
   x <- as.character(x); lx <- tolower(x)
   if (all(lx[!is.na(lx)] %in% c("low", "medium", "intermediate", "high"))) return(ifelse(lx == "intermediate", "medium", lx))
@@ -46,16 +46,14 @@ save_fig <- function(p, name, w, h) {
 
 nlog("Night 7 start (permutation target ", N6_PERM_B, ")")
 
-# ---- night 4 A out-of-fold predictions (used by SK and W) -------------------------------
+# Night 4 A out-of-fold predictions (used by SK and W)
 fA <- list.files(N4_CK, "^A_cv5_r\\d+\\.rds$", full.names = TRUE)
 PA <- if (length(fA)) dplyr::bind_rows(lapply(fA, function(f) readRDS(f)$P)) else NULL
 if (!is.null(PA)) { PA$rep <- as.integer(PA$rep); PA <- PA[PA$model %in% N7_MODELS, ]; PA$tier3 <- NA_character_
   for (g in split(seq_len(nrow(PA)), list(PA$rep, PA$fold, PA$spec, PA$model), drop = TRUE)) PA$tier3[g] <- tier3(PA$tier[g]) }
 nlog("night 4 A: ", length(fA), " repeats, ", if (is.null(PA)) 0 else nrow(PA), " rows")
 
-# ==============================================================================
-# T2: out-of-fold Table 2 vs SOFA and APACHE II
-# ==============================================================================
+# Out-of-fold Table 2 vs SOFA and APACHE II
 job_T2 <- function(r) {
   ck <- file.path(N7_CK, sprintf("T2_r%02d.rds", r)); if (file.exists(ck)) return(invisible(NULL))
   t0 <- Sys.time(); fid <- make_folds(VAL_SUBJ$strat, 5, VAL_SEED + r)    # identical to night 4 A
@@ -115,9 +113,7 @@ step("T2 summary", {
   print(as.data.frame(T2[T2$ref %in% c("SOFA_tier", "APACHE_II_tier"), ]), digits = 3)
 })
 
-# ==============================================================================
-# OV: overlap count for the a priori list
-# ==============================================================================
+# Overlap count for the a priori list
 step("OV overlap", {
   subj_of <- function(m) unique(sub("_.*", "", colnames(m)))
   om <- union(subj_of(transcriptome_matrix), subj_of(microbiome_matrix_bin))
@@ -132,9 +128,7 @@ step("OV overlap", {
   print(OV)
 })
 
-# ==============================================================================
-# SK: out-of-fold Sankeys and reclassification numbers
-# ==============================================================================
+# Out-of-fold Sankeys and reclassification numbers
 step("SK sankey", {
   if (is.null(PA)) stop("night 4 A predictions missing")
   S1 <- PA %>% dplyr::filter(spec %in% c("LM_7", "LM_14", "LM_21")) %>%
@@ -145,7 +139,7 @@ step("SK sankey", {
     dplyr::count(rep, lm, clinical = clinonly4, integrated = .data[[m]]) %>% dplyr::mutate(model = m))) %>%
     dplyr::group_by(model, lm, clinical, integrated) %>% dplyr::summarise(n_mean = mean(n), n_min = min(n), n_max = max(n), .groups = "drop")
   save_out(X5, "N7_SK_fig5_clinical_vs_integrated.csv", "Fig 5 (out of fold)", "Out of fold tier cross-tab, clinical vs integrated tree, per landmark; mean (min, max) over 5 repeats")
-  # Fig 6 analogue: per patient trajectory day 7 -> 14 -> 21 -> outcome
+  # Fig 6 analogue: per patient trajectory day 7 to 14 to 21 to outcome
   outc <- S1 %>% dplyr::group_by(subject_id) %>% dplyr::summarise(time = max(time), status = max(status), .groups = "drop") %>%
     dplyr::mutate(outcome = ifelse(status == 1, "Death", "Alive / censored"))
   TR <- S1 %>% dplyr::select(rep, model, subject_id, lm, tier3) %>%
@@ -153,7 +147,7 @@ step("SK sankey", {
   for (k in c("d7", "d14", "d21")) if (!k %in% names(TR)) TR[[k]] <- NA
   TR <- TR %>% dplyr::mutate(dplyr::across(c(d7, d14, d21), ~ ifelse(is.na(.x), "Not at risk", .x)))
   save_out(TR, "N7_SK_fig6_trajectories.csv", "Fig 6 (out of fold)", "Out of fold tier per patient at days 7, 14, 21 and outcome, by repeat and model")
-  # text numbers: medium at day 7 -> day 21; death rate among those moved to high
+  # text numbers: medium at day 7 to day 21. Death rate among those moved to high
   RC <- TR %>% dplyr::filter(d7 == "medium") %>% dplyr::group_by(model, rep) %>%
     dplyr::summarise(n_medium_d7 = dplyr::n(), pct_low_d21 = 100 * mean(d21 == "low"), pct_high_d21 = 100 * mean(d21 == "high"),
                      pct_reclassified = 100 * mean(d21 %in% c("low", "high")),
@@ -194,9 +188,7 @@ step("SK sankey", {
   } else nlog("  ggalluvial not installed: Sankey CSVs written, plots skipped")
 })
 
-# ==============================================================================
-# W: Supp Fig 4, Wilcoxon (Peto) vs log-rank across out-of-fold tiers
-# ==============================================================================
+# Supp Fig 4, Wilcoxon (Peto) vs log-rank across out-of-fold tiers
 step("W wilcoxon", {
   if (is.null(PA)) stop("night 4 A predictions missing")
   WX <- PA %>% dplyr::mutate(status = as.integer(status == 1)) %>% dplyr::group_by(spec, model, rep) %>%
@@ -214,15 +206,11 @@ step("W wilcoxon", {
   save_fig(p, "N7_SuppFig4_wilcoxon_vs_logrank", 7.5, 6.5)
 })
 
-# ==============================================================================
-# E: permutations to N6_PERM_B (night 6 script; F and R skip)
-# ==============================================================================
+# Permutations to N6_PERM_B (night 6 script. F and R skip)
 if (N7_RUN_E) step("E permutations (night 6 script)", source("20_overnight_night6.R"))
 nlog <- function(...) { msg <- paste0(format(Sys.time(), "%m-%d %H:%M:%S"), "  ", paste0(...)); cat(msg, "\n", file = N7_LOG, append = TRUE); message(msg) }   # 20 redefines nlog
 
-# ==============================================================================
-# T1: out-of-fold Table 1 from saved outputs
-# ==============================================================================
+# Out-of-fold Table 1 from saved outputs
 step("T1 table", {
   rd <- function(f) { p <- file.path(OUT_DIR, f); if (file.exists(p)) read.csv(p, stringsAsFactors = FALSE) else { nlog("  missing ", f); NULL } }
   CI <- rd("R19_bootstrap_ci.csv"); PV <- rd("N4_E_permutation.csv")

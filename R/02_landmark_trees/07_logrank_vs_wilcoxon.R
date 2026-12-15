@@ -97,7 +97,7 @@ panel_theme <- theme_minimal(base_size = 13) +
   )
 
 # ================================================================
-# PANEL A: Log-rank chi^2/df  (no inline labels)
+# PANEL A: Log-rank chi^2/df (no inline labels)
 # ================================================================
 plot_logrank <- function(data, models, title_text) {
   pd <- data %>% filter(tree %in% models)
@@ -119,7 +119,7 @@ plot_logrank <- function(data, models, title_text) {
 }
 
 # ================================================================
-# PANEL B: Log-rank vs Wilcoxon chi^2/df  (no inline labels)
+# PANEL B: Log-rank vs Wilcoxon chi^2/df (no inline labels)
 # ================================================================
 plot_lr_vs_wilcox <- function(data, models, title_text) {
   pd <- data %>%

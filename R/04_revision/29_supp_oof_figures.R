@@ -9,7 +9,7 @@ dir.create(FIG_OUT, recursive = TRUE, showWarnings = FALSE)
 SANKEY_REP <- 1                                   # repeat shown in the Sankeys (counts in text are means over repeats)
 LMS <- c(LM_7 = 7, LM_14 = 14, LM_21 = 21)
 
-# ---- held-out predictions ----------------------------------------------------
+# Held-out predictions
 P10 <- bind_rows(lapply(list.files(file.path(OUT_DIR, "cv10_ck"), "^r\\d+\\.rds$", full.names = TRUE), readRDS)) %>%
   filter(model %in% c("clinonly4", "staged_apriori", "parallel_apriori"), spec %in% names(LMS)) %>%
   mutate(status = as.integer(status == 1), lm = unname(LMS[spec]), subject_id = as.character(subject_id))
@@ -29,7 +29,7 @@ lr_df <- function(t, s, g) {                      # log-rank chi2 / df across he
   if (is.null(sd)) NA_real_ else sd$chisq / (nlevels(g) - 1)
 }
 
-# ---- labels and colours (as in the original figures) ---------------------------
+# Labels and colours (as in the original figures)
 lab  <- c(clinonly4 = "Clinical Only", parallel_apriori = "Parallel Int.", staged_apriori = "Staged Int.")
 cols <- c("Clinical Only" = "#6E6E6E", "Parallel Int." = "#C44E52", "Staged Int." = "#7A5195")
 theme_orig <- function() theme_minimal(base_size = 14) + theme(
@@ -42,9 +42,7 @@ save2 <- function(p, name, w, h) {
   ggsave(file.path(FIG_OUT, paste0(name, ".png")), p, width = w, height = h, dpi = 300, bg = "white")
 }
 
-# ==============================================================================
-# A. Fig 2 analogue: out-of-fold log-rank chi2/df (a) and IDI gain (b)
-# ==============================================================================
+# Fig 2 analogue: out-of-fold log-rank chi2/df (a) and IDI gain (b)
 LR <- P10 %>% group_by(rep, spec, lm, model) %>% summarise(lr = lr_df(time, status, tier3), .groups = "drop") %>%
   group_by(lm, model) %>% summarise(lr_mean = mean(lr, na.rm = TRUE), lr_lo = quantile(lr, .025, na.rm = TRUE),
                                     lr_hi = quantile(lr, .975, na.rm = TRUE), .groups = "drop") %>%
@@ -84,9 +82,7 @@ p_idi <- ggplot(G, aes(lm, estimate, group = tree_label, color = tree_label)) +
 save2(p_lr, "SuppFig_OOF_logrank", 8, 6); save2(p_idi, "SuppFig_OOF_IDI", 8, 6)
 save2(p_lr + p_idi + plot_annotation(tag_levels = "a"), "SuppFig_OOF_Fig2", 14, 6)
 
-# ==============================================================================
-# B. Fig 5 analogue: clinical vs parallel (and staged) tiers per landmark, one repeat
-# ==============================================================================
+# Fig 5 analogue: clinical vs parallel (and staged) tiers per landmark, one repeat
 S1 <- P10 %>% filter(rep == SANKEY_REP) %>% select(subject_id, lm, model, tier3, time, status)
 W <- S1 %>% select(subject_id, lm, model, tier3) %>% pivot_wider(names_from = model, values_from = tier3) %>%
   filter(!is.na(clinonly4)) %>%
@@ -105,9 +101,7 @@ p5 <- ggplot(L5, aes(x = Model, stratum = Risk, alluvium = subject_id, fill = Ri
         axis.text.x = element_text(face = "bold", size = 11), legend.position = "bottom")
 ggsave(file.path(FIG_OUT, "SuppFig_OOF_Sankey_reclass.png"), p5, width = 8, height = 8, dpi = 300, bg = "white")
 
-# ==============================================================================
-# C. Fig 6 analogue: parallel-tree trajectory day 7 -> 14 -> 21 with KM thumbnails, one repeat
-# ==============================================================================
+# Fig 6 analogue: parallel-tree trajectory day 7 to 14 to 21 with KM thumbnails, one repeat
 outc <- P10 %>% group_by(subject_id) %>% summarise(time = max(time), status = max(status), .groups = "drop")
 TR <- S1 %>% filter(model == "parallel_apriori") %>% select(subject_id, lm, tier3) %>%
   mutate(tier3 = tools::toTitleCase(tier3)) %>%
@@ -144,10 +138,7 @@ ragg::agg_png(file.path(FIG_OUT, "SuppFig_OOF_Sankey_trajectory_KM.png"), width 
 print(top_row / p6 + plot_layout(heights = c(0.9, 4))); dev.off()
 
 
-
-# ==============================================================================
-# D. Further supplementary figures, all on the declared 10-fold design
-# ==============================================================================
+# Further supplementary figures, all on the 10-fold design
 rd <- function(f, dir = OUT_DIR) { p <- file.path(dir, f); if (file.exists(p)) read.csv(p, stringsAsFactors = FALSE) else { message("missing ", p); NULL } }
 fig <- function(label, expr) tryCatch(force(expr), error = function(e) message("skipped ", label, ": ", conditionMessage(e)))
 spec_lab <- c(LM_7 = "Day 7", LM_14 = "Day 14", LM_21 = "Day 21", S07_14_21 = "Stacked 7-21")

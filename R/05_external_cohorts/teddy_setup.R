@@ -1,5 +1,5 @@
 # =====================================================================
-# TEDDY multi-omics longitudinal pipeline — data.allsubjects.RData (v3)
+# TEDDY multi-omics longitudinal pipeline , data.allsubjects.RData (v3)
 # - Single source: data.allsubjects.RData
 # - Cross-modality key: NIDDK.id + COLLINTERVAL
 # - NO k-over-A prevalence filter (all taxa/genes pass through)
@@ -103,7 +103,7 @@ data_micro <- samp_df %>%
   distinct(phy_sample_id, subject_id, COLLINTERVAL, age_at_collection,
            .keep_all = TRUE)
 
-# NO k-over-A filter — keep all taxa
+# NO k-over-A filter , keep all taxa
 taxa_keep <- setdiff(colnames(otu_df), "phy_sample_id")
 cat("Microbiome: keeping all", length(taxa_keep), "taxa (no prevalence filter)\n")
 
@@ -233,14 +233,14 @@ cat("Microbiome features:", length(micro_cols),
     "| Clinical cat:", length(categoricalcov), "\n")
 
 # =====================================================================
-# 4. BUILD OMICS MATRICES — NO k-over-A FILTER
+# 4. BUILD OMICS MATRICES , NO k-over-A FILTER
 # =====================================================================
 # Drop rows with NA age (would produce malformed "subject_NA" sample labels)
 n_before <- nrow(merged_all)
 merged_all <- merged_all %>% dplyr::filter(!is.na(age_at_collection_years))
 cat("Dropped", n_before - nrow(merged_all), "rows with NA age_at_collection_years\n")
 
-# Round age to 6 decimals so paste→parse round-trip is lossless
+# Round age to 6 decimals so pastetoparse round-trip is lossless
 merged_all <- merged_all %>%
   dplyr::mutate(age_at_collection_years = round(age_at_collection_years, 6))
 
@@ -433,7 +433,7 @@ bsv_topup <- function(mef_taxa, mef_genes, mb_vars, tx_vars,
 }
 
 # =====================================================================
-# 7. LANDMARK LOOP — survival outcome
+# 7. LANDMARK LOOP , survival outcome
 # =====================================================================
 LMs <- c(0.5, 1, 1.5, 2,2.5)
 SLOPE_WINDOW <- 0.5

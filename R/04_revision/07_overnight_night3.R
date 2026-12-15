@@ -11,7 +11,7 @@ N3_SEED      <- 4040
 N3_RUN_J     <- TRUE
 if (exists("N3_OVERRIDES")) for (nm in names(N3_OVERRIDES)) assign(nm, N3_OVERRIDES[[nm]])
 
-# ---- helpers from 06 (its queue is skipped) ----------------------------------
+# Helpers from 06 (its queue is skipped)
 N2_DEFINE_ONLY <- TRUE
 N2_OVERRIDES <- list(N2_SPECS = N3_SPECS)
 source("06_overnight_night2.R")
@@ -24,16 +24,14 @@ nlog <- function(...) {
   cat(msg, "\n", file = N3_LOG, append = TRUE); message(msg)
 }
 
-# ==============================================================================
-# D. DEEP LEARNING
-# ==============================================================================
+# Deep learning
 dl_ready <- function() {
   if (!file.exists(N3_PY)) return("Python venv not found at ~/.venvs/dl (run the one-time setup)")
   if (!file.exists(N3_SCRIPT)) return("dl_fit.py not found in the working directory")
   NULL
 }
 
-# Training-fold PCA of the omics block; test projected with training centring / scaling
+# Training-fold PCA of the omics block. Test projected with training centring / scaling
 omic_pcs <- function(dtr, dte, omic, k) {
   if (!length(omic)) return(NULL)
   X <- prep_X(dtr, dte, omic); if (is.null(X) || ncol(X$tr) < 2) return(NULL)
@@ -119,11 +117,9 @@ job_dl <- function(r) {
   nlog("D deep learning repeat ", r, " done (", round(as.numeric(difftime(Sys.time(), t0, units = "mins")), 1), " min)")
 }
 
-# ==============================================================================
-# J. JOINT MODELS, FIXED
-# ==============================================================================
+# Joint models, fixed
 # Empirical Bayes value and slope at landmark tt for every subject, from an lme
-# fitted on the training fold (random intercept and slope); data up to tt only.
+# fitted on the training fold (random intercept and slope). Data up to tt only.
 eb_at <- function(fit, long, v, ids, tt) {
   beta <- nlme::fixef(fit); D <- as.matrix(nlme::getVarCov(fit)); s2 <- fit$sigma^2
   out <- matrix(NA_real_, length(ids), 2, dimnames = list(ids, c("val", "slope")))
@@ -309,9 +305,7 @@ job_jm2 <- function(r) {
   nlog("J2 repeat ", r, " done (", round(as.numeric(difftime(Sys.time(), t0, units = "mins")), 1), " min)")
 }
 
-# ==============================================================================
-# QUEUE: D repeat 1, J2 repeat 1, D repeats 2..5, J2 repeats 2..3
-# ==============================================================================
+# D repeat 1, J2 repeat 1, D repeats 2..5, J2 repeats 2..3
 nlog("Night 3 start")
 run_job <- function(label, f, ...) tryCatch(f(...), error = function(e) nlog("JOB FAILED ", label, ": ", conditionMessage(e)))
 why <- dl_ready(); if (!is.null(why)) nlog("D skipped: ", why)
@@ -320,9 +314,7 @@ if (N3_RUN_J) run_job("J1", job_jm2, 1)
 if (is.null(why)) for (r in seq_len(N3_REPEATS)[-1]) run_job(paste0("D", r), job_dl, r)
 if (N3_RUN_J) for (r in seq_len(N3_J_REPEATS)[-1]) run_job(paste0("J", r), job_jm2, r)
 
-# ==============================================================================
-# SUMMARIES
-# ==============================================================================
+# Summaries
 q <- function(x, p) unname(quantile(x, p, na.rm = TRUE))
 summ <- function(Mx) {
   if (!"ref" %in% names(Mx)) Mx$ref <- "clinonly4"

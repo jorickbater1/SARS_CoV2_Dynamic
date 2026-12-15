@@ -9,7 +9,7 @@ slope_trees_clinonly4 <- readRDS("slope_trees_clinonly4.rds")
 slope_trees_clin_omics4 <- readRDS("slope_trees_clin_omics4.rds")
 LMS <- c(LM_7 = 7, LM_14 = 14, LM_21 = 21, LM_28 = 28, LM_35 = 35, LM_42 = 42)
 
-# ---- 1. risk tier per patient and landmark -----------------------------------------
+# Risk tier per patient and landmark
 get_risk <- function(trees, lm_name) {
   df <- dplyr::ungroup(lm_slope_sets[[lm_name]])
   df <- df[!is.na(df$intub_to_event) & !is.na(df$outcome_60daydeath), ]
@@ -39,7 +39,7 @@ build_wide <- function(trees) {
 w_clin <- build_wide(slope_trees_clinonly4)
 w_para <- build_wide(slope_trees_clin_omics4)
 
-# ---- 2. plot ---------------------------------------------------------------------------
+# Plot
 cols_dynamic <- c(Low = "#59A14F", Medium = "#F28E2B", High = "#4E79A7",
                   Extubated = "#e7298a", Died = "#000000", "Censored/Missing" = "gray90")
 axes <- paste0("Risk_", names(LMS))
@@ -62,8 +62,8 @@ print(p6)
 ggsave("SuppFig6_trajectories.png", p6, width = 12, height = 11, dpi = 300, bg = "white")
 ggsave("SuppFig6_trajectories.pdf", p6, width = 12, height = 11)
 
-# ---- 3. numbers quoted in the text -----------------------------------------------------
-# (a) medium at day 7 -> status at day 21 (text: 62% reclassified, 46% low, 16% high, parallel tree)
+# Numbers quoted in the text
+# (a) medium at day 7 to status at day 21 (text: 62% reclassified, 46% low, 16% high, parallel tree)
 for (nm in c("clinical", "parallel")) {
   w <- if (nm == "clinical") w_clin else w_para
   m <- w %>% filter(Risk_LM_7 == "Medium")
@@ -71,7 +71,7 @@ for (nm in c("clinical", "parallel")) {
               paste(names(table(m$Risk_LM_21)), sprintf("%.0f%%", 100 * prop.table(table(m$Risk_LM_21))), collapse = ", ")))
 }
 # (b) patients moved INTO high risk (high at a landmark, low/medium at the previous one) and % died by day 60
-#     (text: omics moved fewer to high risk, 87% died vs 66% without omics)
+# (text: omics moved fewer to high risk, 87% died vs 66% without omics)
 moved_high <- function(w, upto) {
   ax <- axes[seq_len(match(upto, names(LMS)))]
   ids <- unique(unlist(lapply(2:length(ax), function(k)

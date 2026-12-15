@@ -9,9 +9,7 @@ suppressPackageStartupMessages({
   library(tibble)
 })
 
-# ------------------------------------------------------------------------------
-# 0. CONFIG
-# ------------------------------------------------------------------------------
+# Config
 OUT_DIR      <- "revision_out"
 REF_MODEL    <- "clinonly4"   # clinical only reference for IDI (maxdepth 2)
 CHAL_MODELS  <- c("parallel", "staged")   # integrated challengers
@@ -40,9 +38,7 @@ CK_DIR <- file.path(OUT_DIR, if (CV_SMOKE) "cv_checkpoints_smoke" else "cv_check
 dir.create(OUT_DIR, showWarnings = FALSE)
 dir.create(CK_DIR,  showWarnings = FALSE)
 
-# ------------------------------------------------------------------------------
-# 0b. CHECK THE SESSION HAS WHAT WE NEED
-# ------------------------------------------------------------------------------
+# Check the session has what we need
 needed <- c(
   # from v17
   "lm_locf_sets", "lm_slope_sets", "lm_feature_selections", "numericcov",
@@ -62,9 +58,7 @@ if (length(missing_objs)) {
   stop("Run v17 and v14 first. Missing: ", paste(missing_objs, collapse = ", "))
 }
 
-# ------------------------------------------------------------------------------
-# 0c. OUTPUT HELPERS
-# ------------------------------------------------------------------------------
+# Output helpers
 manifest <- data.frame(file = character(0), reviewer_row = character(0),
                        description = character(0), stringsAsFactors = FALSE)
 notes <- character(0)
@@ -78,11 +72,9 @@ save_out <- function(df, file, row, desc) {
 }
 add_note <- function(...) notes <<- c(notes, paste0(...))
 
-# ------------------------------------------------------------------------------
-# 1. SHARED HELPERS
-# ------------------------------------------------------------------------------
+# Shared helpers
 
-# Categorical recode (defined in v18; fallback so the CV builder is correct
+# Categorical recode (defined in v18. Fallback so the CV builder is correct
 # even if the landmark sets came from v17).
 if (!exists("recode_clin_value")) {
   recode_clin_value <- function(v) {
@@ -276,13 +268,11 @@ spp <- data.frame(sample_id = common_samples, stringsAsFactors = FALSE) %>%
   dplyr::mutate(time = as.numeric(time))
 spp_n <- dplyr::count(spp, subject_id, name = "n_samples")
 
-# ------------------------------------------------------------------------------
-# A. DESCRIPTIVE
-# ------------------------------------------------------------------------------
+# Descriptive
 if (RUN_A) {
   message("\n=== MODULE A: descriptive ===")
   
-  # A1. Per landmark risk set, outcomes, omics availability and age -----------
+  # Per landmark risk set, outcomes, omics availability and age
   A1 <- do.call(rbind, lapply(names(lm_locf_sets), function(nm) {
     df <- get_model_df(nm, "LOCF")
     tt <- as.integer(sub("LM_", "", nm))
@@ -317,7 +307,7 @@ if (RUN_A) {
            "Patients discharged alive before day 60 are censored at discharge. ",
            "No post discharge vital status is used anywhere in the code; check whether the source data hold it (R1 issue 5, R2 estimand).")
   
-  # A2. Clinical variable list with missingness --------------------------------
+  # Clinical variable list with missingness
   clin_all <- unique(c(numericcov, categoricalcov))
   meas <- data_reduced %>%
     dplyr::filter(input_type %in% clin_all) %>%
@@ -359,7 +349,7 @@ if (RUN_A) {
                  sep = "=", collapse = "; "),
            ". n_on_ventilator_at_lm counts value '1'; if 0 everywhere, the coding differs.")
   
-  # A3. Included vs excluded ----------------------------------------------------
+  # Included vs excluded
   # Use the raw baseline file (full cohort) when available: baseclin2 is already
   # restricted to the analytic subjects, so it has no excluded group.
   if (exists("baseclin")) {
@@ -416,7 +406,7 @@ if (RUN_A) {
   save_out(A3, "R4_selection_bias_included_vs_excluded.csv", "R4 selection bias",
            "Baseline comparison of included vs excluded subjects (three definitions of inclusion)")
   
-  # A4. Samples per patient and multi sample subjects per landmark --------------
+  # Samples per patient and multi sample subjects per landmark
   A4a <- as.data.frame(table(n_samples = spp_n$n_samples))
   A4a$pct <- round(100 * A4a$Freq / sum(A4a$Freq), 1)
   save_out(A4a, "R1_2_samples_per_patient.csv", "R1 (2)",
@@ -436,13 +426,11 @@ if (RUN_A) {
            nrow(spp_n), " (", round(100 * mean(spp_n$n_samples == 1), 1), "%).")
 }
 
-# ------------------------------------------------------------------------------
-# B. IN SAMPLE REFITS AND TREE PARSING
-# ------------------------------------------------------------------------------
+# In sample refits and tree parsing
 if (RUN_B) {
   message("\n=== MODULE B: in sample refits ===")
   
-  # B0. Reproduction check: refit core models and compare with v14 objects -----
+  # Reproduction check: refit core models and compare with v14 objects
   B0 <- do.call(rbind, lapply(names(lm_locf_sets), function(nm) {
     do.call(rbind, lapply(c("LOCF", "SLOPE"), function(mode) {
       df    <- get_model_df(nm, mode, keep_id = FALSE)
@@ -465,7 +453,7 @@ if (RUN_B) {
            "Refit with this script's code vs objects from v14; all should be TRUE")
   if (!all(B0$identical)) warning("Reproduction check failed for some models; inspect 00_reproduction_check.csv")
   
-  # B1. Staleness: caps, sample age as candidate, recency groups ---------------
+  # Staleness: caps, sample age as candidate, recency groups
   # rpart drops rows whose predictors are ALL missing, so fit$where can be
   # shorter than the data. Route every row through the tree instead.
   leaves_all <- function(f, d) if (length(f$where) == nrow(d)) f$where else leaf_of(f, d)
@@ -551,7 +539,7 @@ if (RUN_B) {
   save_out(do.call(rbind, B1_grp), "R1_1_performance_by_recency.csv", "R1 (1)",
            "Published fits evaluated within recent, stale, and no omics subgroups (exploratory, small n)")
   
-  # B2. Routing counts and surrogate agreement --------------------------------
+  # Routing counts and surrogate agreement
   model_lists <- list(
     LOCF  = list(clinonly4 = locf_trees_clinonly4,  parallel = locf_trees_clin_omics4,
                  staged = lapply(locf_trees_clin_omics, resolve_staged)),
@@ -607,7 +595,7 @@ if (RUN_B) {
         n_classified_by_observed_omics = sum(used_obs_omics),
         pct_classified_by_observed_omics = round(100 * mean(used_obs_omics), 1))
       
-      # B3. importance decomposition (rpart definition:
+      # Importance decomposition (rpart definition:
       # primary improve + improve * adj for each surrogate appearance)
       if (!is.null(si)) {
         rows <- do.call(rbind, lapply(si, function(s) rbind(
@@ -651,7 +639,7 @@ if (RUN_B) {
   save_out(B3_sum, "R2_VIMP_summary_scaled.csv", "R2 additional (variable importance)",
            "Primary and surrogate importance, scaled within landmark and averaged across landmarks")
   
-  # B4. Terminal node to risk tier mapping ------------------------------------
+  # Terminal node to risk tier mapping
   B4 <- list()
   for (mode in names(model_lists)) for (m in names(model_lists[[mode]])) {
     for (nm in names(model_lists[[mode]][[m]])) {
@@ -672,7 +660,7 @@ if (RUN_B) {
            "Each terminal node: rule, n, events, KM 60 day risk, assigned tier (lowest = low, highest = high, rest = medium)")
   add_note("Tier cut points are data driven: tiers come from ranking observed node KM risks within each fitted tree.")
   
-  # B5. Within patient change among subjects with 2+ samples (R1 issue 2) ------
+  # Within patient change among subjects with 2+ samples (R1 issue 2)
   split_feats <- unique(unlist(lapply(c("LOCF", "SLOPE"), function(mode)
     lapply(model_lists[[mode]][c("parallel", "staged")], function(lst)
       lapply(lst, function(f) if (!is.null(f)) split_vars_of_fit(f))))))
@@ -722,14 +710,12 @@ if (RUN_B) {
              "Selected omics split features: first vs last sample stability and change by outcome, subjects with 2+ samples (exploratory)")
 }
 
-# ------------------------------------------------------------------------------
-# C. ALIGNED CROSS VALIDATION  (adapted from Reduced_CV_Inv_v12.R)
-#    Same preprocessing, feature selection, trees, and metrics as the
-#    manuscript; everything outcome dependent is fit on training subjects only.
-# ------------------------------------------------------------------------------
+# ALIGNED CROSS VALIDATION (adapted from Reduced_CV_Inv_v12.R)
+# Same preprocessing, feature selection, trees, and metrics as the
+# manuscript. Everything outcome dependent is fit on training subjects only.
 
 # Landmark builder restricted to a subject set. If feats_by_lm is NULL the
-# features are selected on these subjects' samples (training fold); otherwise the
+# features are selected on these subjects' samples (training fold). Otherwise the
 # supplied features are used (test fold). Mirrors the v17 landmark loop.
 build_lm_sets <- function(subjects, lms, feat_mode = "bsv_apriori",
                           feats_by_lm = NULL, use_mefisto = FALSE) {
@@ -1003,9 +989,7 @@ if (RUN_CV || CV_SMOKE) {
            "Mean, SD and 2.5 to 97.5 percentile of out of fold metrics across folds and repeats")
 }
 
-# ------------------------------------------------------------------------------
-# WRITE MANIFEST AND NOTES
-# ------------------------------------------------------------------------------
+# Write manifest and notes
 write.csv(manifest, file.path(OUT_DIR, "00_manifest.csv"), row.names = FALSE)
 writeLines(c("Facts derived from the code and data for the response letter.", "", notes),
            file.path(OUT_DIR, "00_notes_for_response.txt"))

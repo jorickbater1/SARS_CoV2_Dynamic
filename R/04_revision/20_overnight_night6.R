@@ -1,10 +1,10 @@
 # Stability of split variables across training folds and random feature sets.
 
 if (!exists("N6_RAND_B")) N6_RAND_B <- 500    # random-feature draws (~10 s each)
-if (!exists("N6_PERM_B")) N6_PERM_B <- 1000   # permutation target (~2.1 min each; resumable across nights)
+if (!exists("N6_PERM_B")) N6_PERM_B <- 1000   # permutation target (~2.1 min each. Resumable across nights)
 if (!exists("N6_F_REPS")) N6_F_REPS <- 1:50   # split-stability repeats (~20 s each)
 
-N4_OVERRIDES <- list(N4_PERM_B = 40)          # helpers only; all night 4 jobs are already saved
+N4_OVERRIDES <- list(N4_PERM_B = 40)          # helpers only. All night 4 jobs are already saved
 source("14_overnight_night4.R")
 rm(N4_OVERRIDES)
 
@@ -13,7 +13,7 @@ N6_LOG <- file.path(OUT_DIR, "night6_progress.log")
 nlog <- function(...) { msg <- paste0(format(Sys.time(), "%m-%d %H:%M:%S"), "  ", paste0(...)); cat(msg, "\n", file = N6_LOG, append = TRUE); message(msg) }
 FOLDS_D <- function(r) make_folds(paste(VAL_SUBJ$strat, VAL_SUBJ$wave), 3, N4_SEED + 7 * r)   # identical to night 4 D
 
-# ---- F: split stability ---------------------------------------------------------------
+# Split stability
 job_F <- function(r) {
   ck <- file.path(N6_CK, sprintf("F_r%02d.rds", r)); if (file.exists(ck)) return(invisible(NULL))
   t0 <- Sys.time(); fid <- FOLDS_D(r); S <- list()
@@ -29,7 +29,7 @@ job_F <- function(r) {
   nlog("F repeat ", r, " done (", mins(t0), " min)")
 }
 
-# ---- R: random-feature control ------------------------------------------------------------
+# Random-feature control
 ALL_T <- setdiff(rownames(microbiome_matrix_bin), DOM_T)
 ALL_G <- setdiff(rownames(transcriptome_matrix), DOM_G)
 rand_stats <- function(b) {
@@ -58,9 +58,7 @@ job_R <- function() {
   }
 }
 
-# ==============================================================================
-# QUEUE
-# ==============================================================================
+# Queue
 nlog("Night 6 start (random draws ", N6_RAND_B, ", permutation target ", N6_PERM_B, ")")
 run6 <- function(label, f, ...) tryCatch(f(...), error = function(e) { restore_omics(); nlog("JOB FAILED ", label, ": ", conditionMessage(e)) })
 for (r in N6_F_REPS) run6(paste0("F", r), job_F, r)
@@ -68,9 +66,7 @@ run6("R", job_R)
 N4_PERM_B <- N6_PERM_B
 run6("E", job_E)                                   # serial, adds permutations 201.. to night 4 checkpoints
 
-# ==============================================================================
-# SUMMARIES
-# ==============================================================================
+# Summaries
 SF <- dplyr::bind_rows(lapply(list.files(N6_CK, "^F_r\\d+\\.rds$", full.names = TRUE), readRDS))
 if (nrow(SF)) {
   SF$v <- strsplit(SF$split_vars, " > ")

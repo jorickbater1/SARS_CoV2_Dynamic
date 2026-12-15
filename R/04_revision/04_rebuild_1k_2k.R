@@ -16,7 +16,7 @@ for (b in names(OUT)) {
   FEAT_BUDGET <- as.integer(b)
   t_start <- Sys.time()
   source(V18)
-  # v14 ends with gtsave(), which can fail when run unattended; the trees are
+  # v14 ends with gtsave(), which can fail when run unattended. The trees are
   # saved before that point, so carry on if they were written in this pass
   tryCatch(source(V14), error = function(e) message("v14 stopped: ", conditionMessage(e)))
   tree_rds <- grep("trees_", rds_files, value = TRUE)

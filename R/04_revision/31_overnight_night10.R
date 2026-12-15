@@ -38,9 +38,7 @@ run10 <- function(r, feats = NULL, keep_splits = FALSE) {
 P10 <- dplyr::bind_rows(lapply(list.files(file.path(OUT_DIR, "cv10_ck"), "^r\\d+\\.rds$", full.names = TRUE), readRDS))
 P10 <- P10[P10$model %in% c("clinonly4", MODS), ]
 
-# ==============================================================================
-# SUM: no refit
-# ==============================================================================
+# No refit
 step10("SUM", {
   B <- as.data.frame(baseclin2); B$subject_id <- as.character(B$subject_id); B <- B[!duplicated(B$subject_id), ]
   info <- data.frame(subject_id = B$subject_id, age_group = ifelse(B$age >= 65, "age >= 65", "age < 65"),
@@ -52,7 +50,7 @@ step10("SUM", {
   w2 <- info$subject_id[info$wave == "wave Second"]; if (!length(w2)) stop("no wave 2 subjects found: check VAL_SUBJ$wave labels")
   W2 <- delta_ci(P10[P10$subject_id %in% w2, ], MODS, label = "Wave 2 patients only", B = 200)
   save_out(W2, "N10_wave2.csv", "R1 (4) overlap", "10-fold x 20 held-out predictions restricted to wave 2 patients; patient bootstrap CI")
-  # subgroups (descriptive; mean over repeats, cells with < 5 events dropped)
+  # subgroups (descriptive. Mean over repeats, cells with < 5 events dropped)
   Q <- merge(P10, info, by = "subject_id"); Q$status <- as.integer(Q$status == 1)
   R <- Q[Q$model == "clinonly4", c("rep", "spec", "subject_id", "row_lm", "risk", "tier")]; names(R)[5:6] <- c("risk_ref", "tier_ref")
   Q <- merge(Q[Q$model %in% MODS, ], R, by = c("rep", "spec", "subject_id", "row_lm"))
@@ -74,9 +72,7 @@ step10("SUM", {
   save_out(CA, "N10_calibration.csv", "R2 Major 1", "10-fold x 20: mean predicted vs Kaplan-Meier observed 60-day risk by tertile of held-out risk")
 })
 
-# ==============================================================================
-# SPL: split recurrence over 150 training-fold trees
-# ==============================================================================
+# Split recurrence over 150 training-fold trees
 step10("SPL", {
   for (r in N10_SPL_REPS) { ck <- file.path(N10_CK, sprintf("SPL_r%02d.rds", r)); if (file.exists(ck)) next
     t0 <- Sys.time(); saveRDS(run10(r, keep_splits = TRUE)$S, ck); nlog("SPL repeat ", r, " (", mins(t0), " min)") }
@@ -89,9 +85,7 @@ step10("SPL", {
   save_out(F, "N10_split_recurrence.csv", "R1 (2); R2.8", "Share of 150 training-fold trees (10-fold x 15) using each variable as a split")
 })
 
-# ==============================================================================
-# VEN: ventilated-at-landmark risk set
-# ==============================================================================
+# Ventilated-at-landmark risk set
 spec_df_n10 <- spec_df
 vent_on  <- function() spec_df <<- function(sets, sp, mode) { d <- spec_df_n10(sets, sp, mode); if (is.null(d)) return(d)
   if (!"on_ventilator" %in% names(d)) stop("on_ventilator column not found")
@@ -104,9 +98,7 @@ step10("VEN", {
   save_out(delta_ci(P, MODS, label = "Ventilated at landmark", B = 200), "N10_ventilated.csv", "R1 (5); estimand", "Ventilated-at-landmark risk set, 10-fold x 5")
 })
 
-# ==============================================================================
-# TRE: tree size
-# ==============================================================================
+# Tree size
 T_SET <- list(deep = list(add = 1, mb = NULL), bigleaf = list(add = 0, mb = 15))
 tree_on <- function(s) { cfg <- T_SET[[s]]
   assign("rpart", function(formula, data, ..., control = rpart::rpart.control()) {
@@ -124,9 +116,7 @@ step10("TRE", {
   save_out(out, "N10_treesize.csv", "R4.1 defaults", "Deeper trees and larger leaves, 10-fold x 5")
 })
 
-# ==============================================================================
-# RND: random feature sets of the same size, 10-fold (repeat 1 folds)
-# ==============================================================================
+# Random feature sets of the same size, 10-fold (repeat 1 folds)
 ALL_T <- setdiff(rownames(microbiome_matrix_bin), DOM_T); ALL_G <- setdiff(rownames(transcriptome_matrix), DOM_G)
 rstat <- function(P) {                     # one repeat: gains vs clinical tree per spec and model
   P$status <- as.integer(P$status == 1)

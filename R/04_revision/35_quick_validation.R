@@ -13,7 +13,7 @@ gain14 <- function(D, m) {   # D: LM_14 rows of one repeat
   lr(D[D$model == m, ]) - lr(D[D$model == "clinonly4", ]) }
 D14 <- P[P$spec == "LM_14", ]
 
-# V1 ---------------------------------------------------------------------------
+# V1
 V1 <- bind_rows(lapply(mods, function(m) {
   g <- sapply(split(D14, D14$rep), gain14, m = m)
   data.frame(model = m, repeats = length(g), mean = mean(g), median = median(g), min = min(g), max = max(g),
@@ -21,7 +21,7 @@ V1 <- bind_rows(lapply(mods, function(m) {
 }))
 write.csv(V1, file.path(OUT_DIR, "V35_V1_per_repeat.csv"), row.names = FALSE); print(V1, digits = 3)
 
-# V2 ---------------------------------------------------------------------------
+# V2
 V2 <- bind_rows(lapply(mods, function(m) {
   ids <- unique(D14$subject_id); base <- mean(sapply(split(D14, D14$rep), gain14, m = m))
   infl <- sapply(ids, function(i) { d <- D14[D14$subject_id != i, ]; base - mean(sapply(split(d, d$rep), gain14, m = m)) })
@@ -32,7 +32,7 @@ V2 <- bind_rows(lapply(mods, function(m) {
 }))
 write.csv(V2, file.path(OUT_DIR, "V35_V2_influence.csv"), row.names = FALSE); print(V2, digits = 3)
 
-# V3 ---------------------------------------------------------------------------
+# V3
 lg <- function(x) qlogis(pmin(pmax(x, 0.005), 0.995))
 sm <- function(D, scale_fn, strata = TRUE) {
   D$z_int <- as.numeric(scale(scale_fn(D$risk))); D$z_clin <- as.numeric(scale(scale_fn(D$r_clin)))
@@ -56,7 +56,7 @@ V3 <- bind_rows(lapply(mods, function(m) {
 V3[, c("hr", "lo", "hi", "p")] <- lapply(V3[, c("hr", "lo", "hi", "p")], function(x) round(as.numeric(x), 3))
 write.csv(V3, file.path(OUT_DIR, "V35_V3_supermodel_checks.csv"), row.names = FALSE); print(V3)
 
-# V4 ---------------------------------------------------------------------------
+# V4
 V4 <- bind_rows(lapply(c("clinonly4", mods), function(m) {
   d <- D14[D14$model == m, ]; d$tstop <- pmax(pmin(d$time, HORIZON), 14.5)
   f <- coxph(Surv(rep(14, nrow(d)), tstop, status) ~ lg(risk) + cluster(subject_id), data = d)

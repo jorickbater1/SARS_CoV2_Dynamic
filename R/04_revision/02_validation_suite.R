@@ -17,9 +17,7 @@ need <- c("fit_core_models", "leaf_of", "get_pools", "logrank_per_df", "calc_idi
 miss <- need[!vapply(need, exists, logical(1))]
 if (length(miss)) stop("Run v18, v14 and 01 first. Missing: ", paste(miss, collapse = ", "))
 
-# ------------------------------------------------------------------------------
-# CONFIG
-# ------------------------------------------------------------------------------
+# Config
 VAL_LANDMARKS <- c(7, 10, 14, 17, 21, 28, 35, 42)
 VAL_STACKS <- list(
   S07_14       = c(7, 14),
@@ -63,14 +61,12 @@ if (VAL_SMOKE) {
 }
 
 # A driver can override any setting above, e.g.
-#   VAL_OVERRIDES <- list(VAL_CV_REPEATS = 10, VAL_BOOT_B = 50)
+# VAL_OVERRIDES <- list(VAL_CV_REPEATS = 10, VAL_BOOT_B = 50)
 if (exists("VAL_OVERRIDES")) for (nm in names(VAL_OVERRIDES)) assign(nm, VAL_OVERRIDES[[nm]])
 
 options(future.globals.maxSize = 8 * 1024^3)
 
-# ------------------------------------------------------------------------------
-# SPECS, CHECKPOINTS, LOGGING
-# ------------------------------------------------------------------------------
+# Specs, checkpoints, logging
 SPECS <- c(
   lapply(VAL_LANDMARKS, function(tt)
     list(name = paste0("LM_", tt), lms = tt, stack = FALSE, time_var = FALSE)),
@@ -113,10 +109,8 @@ CLIN_WIDE <- data_reduced %>%
   dplyr::summarise(value = summarise_clin_value(value, as.character(input_type)), .groups = "drop") %>%
   tidyr::pivot_wider(names_from = input_type, values_from = value)
 
-# ------------------------------------------------------------------------------
 # LANDMARK BUILDER (one feature union per build, so landmarks can be stacked)
-# ------------------------------------------------------------------------------
-# Slopes by grouped least squares; identical to the per subject lm() slope in
+# Slopes by grouped least squares. Identical to the per subject lm() slope in
 # v18 (NA when fewer than 2 points or no spread in time), but vectorised.
 fast_slopes <- function(win, targets) {
   if (!nrow(win) || !length(targets)) return(NULL)
@@ -245,9 +239,7 @@ expand_sets <- function(sets, counts) {
   sets
 }
 
-# ------------------------------------------------------------------------------
-# FIT, PREDICT, EVALUATE
-# ------------------------------------------------------------------------------
+# Fit, predict, evaluate
 own_omic_cols <- function(fl, colmap, mode) {
   tc <- unname(colmap$taxa[intersect(unique(unlist(lapply(fl, `[[`, "taxa"))),  names(colmap$taxa))])
   gc <- unname(colmap$genes[intersect(unique(unlist(lapply(fl, `[[`, "genes"))), names(colmap$genes))])
@@ -304,7 +296,7 @@ pred_rows <- function(fit, nmod, newd) {
   data.frame(leaf = lf, risk = risk, tier = unname(nmod$tier[as.character(lf)]), stringsAsFactors = FALSE)
 }
 
-# Fit every (mode, spec, model) on train once; predict each evaluation set.
+# Fit every (mode, spec, model) on train once. Predict each evaluation set.
 # An evaluation set given as NULL means "the training data itself".
 fit_predict <- function(tr_sets, eval_sets, fold = 1L) {
   preds <- setNames(lapply(eval_sets, function(x) list()), names(eval_sets))
@@ -376,7 +368,7 @@ metrics_one <- function(P, single_fit, is_ref) {
     calib   = calib_err(P))
 }
 
-# Metrics for every mode/spec/model; stacks also within each landmark
+# Metrics for every mode/spec/model. Stacks also within each landmark
 evaluate_preds <- function(PR, single_fit) {
   if (is.null(PR) || !nrow(PR)) return(NULL)
   ref <- PR[PR$model == REF_MODEL, c("mode", "spec", "fold", "key", "risk")]
@@ -411,9 +403,7 @@ fold_mean <- function(PR) {
     as.data.frame()
 }
 
-# ------------------------------------------------------------------------------
-# JOBS
-# ------------------------------------------------------------------------------
+# Jobs
 make_folds <- function(strata, k, seed) {
   set.seed(seed)
   f <- integer(length(strata))
@@ -498,12 +488,10 @@ run_val_job <- function(j) {
   saveRDS(res, ck)
   vlog("done ", j$scheme, " ", j$feat_mode, " ", j$rep, " (", round(res$seconds), " s)")
   rm(res); gc(verbose = FALSE)
-  invisible(NULL)   # results are read back from checkpoints; keeps worker memory low
+  invisible(NULL)   # results are read back from checkpoints. Keeps worker memory low
 }
 
-# ------------------------------------------------------------------------------
 # RUN
-# ------------------------------------------------------------------------------
 if (RUN_VALIDATION) {
   message("\n=== MODULE D: validation suite", if (VAL_SMOKE) " (SMOKE)", " ===")
   jobs <- build_jobs()
@@ -558,7 +546,7 @@ if (RUN_VALIDATION) {
   q <- function(x, p) unname(stats::quantile(x, p, na.rm = TRUE))
   gkeys <- c("feat_mode", "mode", "spec", "eval_lm", "model", "metric")
   
-  # CV: distribution across repeats
+  # Distribution across repeats
   cvs <- L %>% dplyr::filter(scheme == "cv") %>%
     dplyr::group_by(dplyr::across(dplyr::all_of(c("eval_set", gkeys)))) %>%
     dplyr::summarise(repeats = dplyr::n(), mean = mean(value), sd = stats::sd(value),

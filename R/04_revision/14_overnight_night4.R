@@ -25,7 +25,7 @@ nlog <- function(...) {
 }
 mins <- function(t0) round(as.numeric(difftime(Sys.time(), t0, units = "mins")), 1)
 
-# ---- feature sets ----------------------------------------------------------------
+# Feature sets
 DOM_T <- intersect(domain_taxa_all, rownames(microbiome_matrix_bin))
 DOM_G <- intersect(domain_genes_all, rownames(transcriptome_matrix))
 LMN <- paste0("LM_", N4_LMS)
@@ -118,7 +118,7 @@ metrics_both <- function(P) {
 ALL_VARIANTS <- c("hybrid", "half_bsv", "half_mef", "apriori", "full")
 FIXED_VARIANTS <- c("apriori", "half_bsv", "full")
 
-# ---- G: temporal holdout ---------------------------------------------------------
+# Temporal holdout
 is_w1 <- grepl("^(1|first|one|wave 1|wave1|w1)$", tolower(trimws(VAL_SUBJ$wave)))
 W1 <- VAL_SUBJ$subject_id[is_w1]
 W2 <- VAL_SUBJ$subject_id[!is_w1 & !is.na(VAL_SUBJ$wave) & nzchar(VAL_SUBJ$wave)]
@@ -133,7 +133,7 @@ job_G <- function() {
   nlog("G temporal done (", mins(t0), " min); k = ", paste(s$info$k$landmark, s$info$k$k, sep = ":", collapse = " "))
 }
 
-# ---- A: nested 5-fold CV, all variants -------------------------------------------
+# Nested 5-fold CV, all variants
 job_A <- function(r) {
   ck <- file.path(N4_CK, sprintf("A_cv5_r%02d.rds", r)); if (file.exists(ck)) return(invisible(NULL))
   t0 <- Sys.time()
@@ -153,7 +153,7 @@ job_A <- function(r) {
   nlog("A repeat ", r, " done (", mins(t0), " min)")
 }
 
-# ---- D: repeated 3-fold CV, stratified by outcome x wave --------------------------
+# Repeated 3-fold CV, stratified by outcome x wave
 job_D <- function(r) {
   ck <- file.path(N4_CK, sprintf("D_cv3_r%02d.rds", r)); if (file.exists(ck)) return(invisible(NULL))
   t0 <- Sys.time()
@@ -172,7 +172,7 @@ job_D <- function(r) {
   nlog("D repeat ", r, " done (", mins(t0), " min)")
 }
 
-# ---- E: out-of-fold permutation test ----------------------------------------------
+# Out-of-fold permutation test
 OM_ORIG <- list(bin = microbiome_matrix_bin, clr = microbiome_matrix_clr, tx = transcriptome_matrix)
 permute_omics <- function(seed) {
   subj <- union(union(sub("_.*", "", colnames(OM_ORIG$bin)), sub("_.*", "", colnames(OM_ORIG$clr))), sub("_.*", "", colnames(OM_ORIG$tx)))
@@ -210,9 +210,7 @@ job_E <- function() {
   nlog("E permutations done (", mins(t0), " min)")
 }
 
-# ==============================================================================
-# QUEUE
-# ==============================================================================
+# Queue
 nlog("Night 4 start")
 run_job <- function(label, f, ...) tryCatch(f(...), error = function(e) { restore_omics(); nlog("JOB FAILED ", label, ": ", conditionMessage(e)) })
 run_job("G", job_G)
@@ -221,9 +219,7 @@ for (r in N4_D_REPS) run_job(paste0("D", r), job_D, r)
 run_job("E", job_E)
 for (r in N4_A_REPS[-1]) run_job(paste0("A", r), job_A, r)
 
-# ==============================================================================
-# SUMMARIES
-# ==============================================================================
+# Summaries
 q <- function(x, p) unname(quantile(x, p, na.rm = TRUE))
 add_deltas <- function(L, ids) {
   refm <- L %>% dplyr::filter(model == "clinonly4") %>% dplyr::select(dplyr::all_of(ids), cindex_ref = cindex, lr_tier_ref = lr_tier, brier_ref = brier) %>%
@@ -260,7 +256,7 @@ if (!is.null(RG)) {
 K <- dplyr::bind_rows(c(lapply(RA, `[[`, "k"), if (!is.null(RG)) list(RG$k)))
 if (nrow(K)) save_out(K, "N4_k_chosen.csv", "hybrid pipeline", "Data-driven features per block chosen by inner CV (hybrid)")
 
-# E: permutation p values (per landmark and max-statistic across landmarks x variants)
+# Permutation p values (per landmark and max-statistic across landmarks x variants)
 fE <- list.files(N4_CK, "^E_perm_\\d+\\.rds$", full.names = TRUE)
 if (length(fE)) {
   E <- dplyr::bind_rows(lapply(fE, readRDS))
@@ -283,7 +279,7 @@ if (length(fE)) {
   }
 }
 
-# F: calibration by risk tier, pooled out-of-fold predictions (5-fold CV)
+# Calibration by risk tier, pooled out-of-fold predictions (5-fold CV)
 PA <- dplyr::bind_rows(lapply(RA, `[[`, "P"))
 if (nrow(PA)) {
   km_at <- function(time, status, h) { if (length(time) < 3) return(NA_real_); sf <- survfit(Surv(time, status) ~ 1); 1 - c(1, sf$surv)[findInterval(h, sf$time) + 1] }

@@ -16,7 +16,7 @@ nlog <- function(...) {
   cat(msg, "\n", file = HY_LOG, append = TRUE); message(msg)
 }
 
-# ---- feature sets --------------------------------------------------------------
+# Feature sets
 DOM_T <- intersect(domain_taxa_all, rownames(microbiome_matrix_bin))
 DOM_G <- intersect(domain_genes_all, rownames(transcriptome_matrix))
 keep_subj <- function(m, s) m[, sub("_.*", "", colnames(m)) %in% s, drop = FALSE]
@@ -61,7 +61,7 @@ choose_k <- function(train, seed) {
   res <- dplyr::bind_rows(res)
   setNames(lapply(paste0("LM_", HY_LMS), function(lm) {
     x <- res[res$spec == lm & is.finite(res$idi), ]
-    if (!nrow(x)) 0 else x$k[which(x$idi == max(x$idi))[1]]      # HY_K is ascending, so ties -> smaller k
+    if (!nrow(x)) 0 else x$k[which(x$idi == max(x$idi))[1]]      # HY_K is ascending, so ties to smaller k
   }), paste0("LM_", HY_LMS))
 }
 
@@ -76,7 +76,7 @@ run_split <- function(train, test, fold, seed) {
        K = data.frame(landmark = names(kk), k = unlist(kk)))
 }
 
-# ---- A: nested CV ----------------------------------------------------------------
+# Nested CV
 job_cv <- function(r) {
   ck <- file.path(HY_CK, sprintf("cv_k%d_r%02d.rds", HY_OUTER_K, r))
   if (file.exists(ck)) return(invisible(NULL))
@@ -95,7 +95,7 @@ job_cv <- function(r) {
   nlog("cv repeat ", r, " done (", round(as.numeric(difftime(Sys.time(), t0, units = "mins")), 1), " min)")
 }
 
-# ---- B: temporal holdout (wave 1 -> wave 2) ---------------------------------------
+# Temporal holdout (wave 1 to wave 2)
 job_temporal <- function() {
   ck <- file.path(HY_CK, "temporal.rds")
   if (file.exists(ck)) return(invisible(NULL))
@@ -114,7 +114,7 @@ nlog("Hybrid quick run start (k grid: ", paste(HY_K, collapse = ", "), ")")
 tryCatch(job_temporal(), error = function(e) nlog("FAILED temporal: ", conditionMessage(e)))
 for (r in HY_REPEATS) tryCatch(job_cv(r), error = function(e) nlog("FAILED cv repeat ", r, ": ", conditionMessage(e)))
 
-# ---- summaries ---------------------------------------------------------------------
+# Summaries
 R <- lapply(list.files(HY_CK, "\\.rds$", full.names = TRUE), readRDS)
 L <- dplyr::bind_rows(lapply(R, `[[`, "metrics"))
 if (nrow(L)) {

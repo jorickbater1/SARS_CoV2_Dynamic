@@ -33,7 +33,7 @@ cox_b <- function(t, s, x) {
   if (is.null(f) || !is.finite(coef(f))) c(b = NA, se = NA) else c(b = unname(coef(f)), se = sqrt(vcov(f)[1, 1]))
 }
 
-# ---- A: per feature x landmark ---------------------------------------------------------
+# Per feature x landmark
 A <- list(); MODS <- list()
 cmap0 <- cmap
 for (tt in R21_LMS) {
@@ -43,7 +43,7 @@ for (tt in R21_LMS) {
   feats <- intersect(names(cmap), names(d))
   X <- sapply(feats, function(v) { x <- suppressWarnings(as.numeric(d[[v]]))
     if (cmap[[v]] == "gene" && sum(!is.na(x)) > 2 && isTRUE(sd(x, na.rm = TRUE) > 0)) (x - mean(x, na.rm = TRUE)) / sd(x, na.rm = TRUE) else x })
-  # taxa: presence needs >= 10% in each class; also add CLR abundance (last sample <= landmark, per SD)
+  # taxa: presence needs >= 10% in each class. Also add CLR abundance (last sample <= landmark, per SD)
   for (v in feats[cmap[feats] == "taxon"]) { x <- X[, v]; p1 <- mean(x > 0, na.rm = TRUE); if (!is.finite(p1) || p1 < 0.1 || p1 > 0.9) X[, v] <- NA }
   colnames(X) <- feats
   ctx <- names(tr$colmap$taxa)[match(feats[cmap[feats] == "taxon"], unname(tr$colmap$taxa))]   # original taxon names
@@ -72,7 +72,7 @@ for (tt in R21_LMS) {
   })
   R <- dplyr::bind_rows(res); R$q <- p.adjust(R$p, "BH"); A[[lm]] <- R
 
-  # ---- B: modules at this landmark ----
+  # Modules at this landmark
   ok <- colSums(!is.na(X)) >= 15 & apply(X, 2, function(z) length(unique(na.omit(z))) > 1)
   C <- suppressWarnings(cor(X[, ok], use = "pairwise.complete.obs")); C[!is.finite(C)] <- 0
   cl <- cutree(hclust(as.dist(1 - abs(C)), "average"), h = 1 - R21_R)

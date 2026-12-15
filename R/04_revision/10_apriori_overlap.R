@@ -16,7 +16,7 @@ nlog <- function(...) {
   cat(msg, "\n", file = O_LOG, append = TRUE); message(msg)
 }
 
-# ---- subsets -----------------------------------------------------------------
+# Subsets
 subj_of <- function(m) unique(sub("_.*", "", colnames(m)))
 omics_subj <- union(subj_of(transcriptome_matrix), subj_of(microbiome_matrix_bin))
 is_w1 <- grepl("^(1|first|one|wave 1|wave1|w1)$", tolower(trimws(VAL_SUBJ$wave)))

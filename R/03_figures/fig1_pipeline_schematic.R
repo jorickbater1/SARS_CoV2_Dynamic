@@ -155,7 +155,7 @@ digraph pipeline {
   # CONNECTIONS
   # =========================================================================
 
-  # Data → Processing
+  # Data to Processing
   bedside -> clin_step1;
   mb      -> mb_align;
   hosttx  -> tx_filt;
@@ -175,7 +175,7 @@ digraph pipeline {
   tx_tmm  -> tx_domain_sel;
   tx_domain_sel -> align_ids;
 
-  # Integration → Landmarking
+  # Integration to Landmarking
   align_ids -> locf_step;
   align_ids -> slope_step;
 

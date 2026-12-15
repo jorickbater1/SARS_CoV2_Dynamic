@@ -1,12 +1,12 @@
 # =====================================================================
-# IBD multi-omics longitudinal pipeline — RECURRENCE VERSION
+# IBD multi-omics longitudinal pipeline , RECURRENCE VERSION
 # - Outcome: time to first RECURRENCE event among subjects in stable
-#   baseline remission (no flare AND inactive across first 2+ visits
-#   in weeks 0-4). Composite event = reported flare OR HBI>=5 (CD) /
-#   SCCAI>=5 (UC).
+#  baseline remission (no flare AND inactive across first 2+ visits
+#  in weeks 0-4). Composite event = reported flare OR HBI>=5 (CD) /
+#  SCCAI>=5 (UC).
 # - Feature selection (MEFISTO + BSV) uses the FULL pre-filter cohort
-#   to preserve paired MB+TX samples; survival modeling uses the strict
-#   remission cohort.
+#  to preserve paired MB+TX samples. Survival modeling uses the strict
+#  remission cohort.
 # - Time anchor: week_num, normalized per subject (first sample = week 0)
 # - Modalities: HUMAnN pathway abundances + host transcriptome counts
 # - Output: lm_locf_sets, lm_slope_sets at landmark weeks
@@ -152,7 +152,7 @@ cat("Subjects in stable baseline remission (>=2 visits, weeks 0-",
 # Preserve full cohort for omics + MEFISTO
 meta_visit_full <- meta_visit
 
-# Build survival labels (on full cohort; we'll filter to remission below)
+# Build survival labels (on full cohort. We'll filter to remission below)
 subj_surv <- meta_visit_full %>%
   dplyr::filter(subject_id %in% remission_subjects) %>%
   dplyr::group_by(subject_id) %>%
@@ -191,7 +191,7 @@ print(table(meta_visit %>% dplyr::distinct(subject_id, diagnosis) %>%
               dplyr::pull(diagnosis)))
 
 # =====================================================================
-# 2. SAMPLE → (subject_id, week_t0) MAPPING — use FULL cohort
+# 2. SAMPLE to (subject_id, week_t0) MAPPING , use FULL cohort
 # =====================================================================
 sample_map <- meta_raw %>%
   dplyr::select(External.ID, Participant.ID, week_num, data_type) %>%
@@ -206,7 +206,7 @@ sample_map <- meta_raw %>%
 build_id <- function(df) paste0(df$subject_id, "_", df$week_t0)
 
 # =====================================================================
-# 3. TAXONOMIC PROFILES — species-level taxa
+# 3. TAXONOMIC PROFILES , species-level taxa
 # =====================================================================
 tax_feat_col <- names(tax_raw)[1]
 
@@ -255,7 +255,7 @@ colnames(tax_mat) <- build_id(mgx_map)
 cat("Taxa matrix:", nrow(tax_mat), "taxa x", ncol(tax_mat), "samples\n")
 
 # =====================================================================
-# 4. HOST TRANSCRIPTOME — log-CPM with edgeR
+# 4. HOST TRANSCRIPTOME , log-CPM with edgeR
 # =====================================================================
 host_feat_col <- names(host_raw)[1]
 rownames(host_raw) <- host_raw[[host_feat_col]]

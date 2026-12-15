@@ -63,7 +63,7 @@ for (q in Q_RUNS) for (mef in c(TRUE, FALSE))
   tryCatch(job_nested(q$k, q$r, mef), error = function(e) nlog("FAILED k", q$k, " r", q$r, " mefisto=", mef, ": ", conditionMessage(e)))
 run_mefisto_select <- .mef_orig
 
-# ---- summaries ---------------------------------------------------------------
+# Summaries
 R <- lapply(list.files(Q_CK, "\\.rds$", full.names = TRUE), readRDS)
 L <- dplyr::bind_rows(lapply(R, `[[`, "metrics"))
 if (nrow(L)) {

@@ -31,10 +31,8 @@ mins <- function(t0) round(as.numeric(difftime(Sys.time(), t0, units = "mins")),
 Sys.unsetenv("MallocStackLogging"); Sys.unsetenv("MallocStackLoggingNoCompact")
 par_lapply <- function(X, FUN) if (EXT_CORES > 1) parallel::mclapply(X, FUN, mc.cores = EXT_CORES) else lapply(X, FUN)
 
-# ==============================================================================
-# TREES (same rules as the manuscript; xval = 0 only skips rpart's internal CV,
+# TREES (same rules as the manuscript. Xval = 0 only skips rpart's internal CV,
 # which is never used here, so the fitted trees are identical)
-# ==============================================================================
 CTRL <- function(depth) rpart::rpart.control(maxdepth = depth, xval = 0)
 fit_tree <- function(d, vars, depth) {
   vars <- unique(vars); if (!length(vars)) return(NULL)
@@ -74,9 +72,7 @@ predict_fit <- function(f, tr, te, h) {
   data.frame(leaf = lf, risk = unname(risk[as.character(lf)]), tier = unname(tier[as.character(lf)]))
 }
 
-# ==============================================================================
-# METRICS
-# ==============================================================================
+# Metrics
 lr_df <- function(t, s, g) {
   g <- factor(g); k <- nlevels(droplevels(g)); if (k < 2) return(0)
   x <- try(survdiff(Surv(t, s) ~ g), silent = TRUE); if (inherits(x, "try-error")) NA_real_ else unname(x$chisq) / (k - 1)
@@ -95,7 +91,7 @@ ipcw_brier <- function(t, s, h, r) {
   ev <- s == 1 & t <= h; al <- !ev & t >= h
   w <- ifelse(ev, 1 / G(t - 1e-8), ifelse(al, 1 / G(h - 1e-8), 0)); mean(w * (as.integer(ev) - r)^2)
 }
-# P: preds for one design run, with columns rep, spec, model, row_id, time, status, h, risk, tier
+# Preds for one design run, with columns rep, spec, model, row_id, time, status, h, risk, tier
 eval_P <- function(P) {
   ref <- P[P$model == "clin", c("rep", "spec", "row_id", "risk")]; names(ref)[4] <- "risk_ref"
   P <- merge(P, ref, by = c("rep", "spec", "row_id"), all.x = TRUE)
@@ -117,9 +113,7 @@ summarise_M <- function(M, by) M %>%
                    mean = mean(value, na.rm = TRUE), positive = sum(value > 0, na.rm = TRUE),
                    lo = unname(quantile(value, .025, na.rm = TRUE)), hi = unname(quantile(value, .975, na.rm = TRUE)), .groups = "drop")
 
-# ==============================================================================
-# DATA
-# ==============================================================================
+# Data
 prep_lm <- function(d, L, h) {
   d <- as.data.frame(d)
   d <- d[!is.na(d$event) & !is.na(d$time_to_event) & d$time_to_event > 0, , drop = FALSE]
@@ -156,9 +150,7 @@ load_cohort <- function(name) {
   list(name = name, D = D, h = h, clin = clin)
 }
 
-# ==============================================================================
 # ONE CV DESIGN (folds on subjects, stratified by any event within h)
-# ==============================================================================
 make_folds <- function(strata, k, seed) {
   set.seed(seed); f <- integer(length(strata))
   for (s in unique(strata)) { ix <- which(strata == s); f[ix] <- sample(rep_len(seq_len(k), length(ix))) }
@@ -211,9 +203,7 @@ run_design <- function(specs, clin, h, reps, seed0, ks = c(EXT_BSV_K, Inf), plan
   list(P = dplyr::bind_rows(P), SV = dplyr::bind_rows(SV))
 }
 
-# ==============================================================================
-# C: TEDDY and HMP2 nested CV
-# ==============================================================================
+# TEDDY and HMP2 nested CV
 job_C <- function(co) {
   ck <- file.path(CK, paste0("C_", co$name, ".rds")); if (file.exists(ck)) return(invisible(NULL))
   t0 <- Sys.time(); specs <- make_specs(co$D)
@@ -228,9 +218,7 @@ job_C <- function(co) {
   nlog("C ", co$name, " done (", mins(t0), " min): ", paste(sz$spec, sz$rows, sz$events_by_h, sep = "/", collapse = " "))
 }
 
-# ==============================================================================
-# S: plasmode simulation on real HMP2 omics
-# ==============================================================================
+# Plasmode simulation on real HMP2 omics
 plant_pos <- function(k, P) if (k <= 0) integer(0) else head(seq(1, P, by = max(1, floor(P / k))), k)
 gen_sim <- function(base, n, seed, scenario) {
   set.seed(seed)
@@ -281,10 +269,8 @@ job_S <- function() {
   }
 }
 
-# ==============================================================================
-# P: permutation test (omics block shuffled across subjects within each landmark,
-# same mapping for the same subject set; whole pipeline refit; repeat-1 folds)
-# ==============================================================================
+# Permutation test (omics block shuffled across subjects within each landmark,
+# same mapping for the same subject set. Whole pipeline refit. Repeat-1 folds)
 permute_D <- function(D, seed) {
   set.seed(seed); all_s <- sort(unique(unlist(lapply(D, `[[`, "subject_id")))); key <- setNames(runif(length(all_s)), all_s)
   lapply(D, function(d) { om <- grep("_(tm|gm)$", names(d), value = TRUE); s <- d$subject_id
@@ -306,9 +292,7 @@ job_P <- function(co) {
   }
 }
 
-# ==============================================================================
-# QUEUE
-# ==============================================================================
+# Queue
 nlog("External cohorts start (reps ", EXT_REPS, ", perms ", EXT_PERM_B, ", sim seeds ", EXT_SIM_SEEDS, ", cores ", EXT_CORES, ")")
 COH <- list()
 for (nm in c("TEDDY", "HMP2")) COH[[nm]] <- tryCatch(load_cohort(nm), error = function(e) { nlog("cannot load ", nm, ": ", conditionMessage(e)); NULL })
@@ -317,9 +301,7 @@ for (co in COH) tryCatch(job_C(co), error = function(e) nlog("JOB FAILED C ", co
 tryCatch(job_S(), error = function(e) nlog("JOB FAILED S: ", conditionMessage(e)))
 for (co in COH) tryCatch(job_P(co), error = function(e) nlog("JOB FAILED P ", co$name, ": ", conditionMessage(e)))
 
-# ==============================================================================
-# SUMMARIES
-# ==============================================================================
+# Summaries
 wcsv <- function(x, f) { write.csv(x, file.path(EXT_OUT, f), row.names = FALSE); nlog("wrote ", f) }
 RC <- lapply(list.files(CK, "^C_.*\\.rds$", full.names = TRUE), readRDS)
 if (length(RC)) {

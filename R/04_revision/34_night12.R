@@ -17,7 +17,6 @@ run <- function(label, expr) { if (!label %in% O34_JOBS) return(invisible(NULL))
 fid10 <- function(r) make_folds(VAL_SUBJ$strat, O34_K, VAL_SEED + 1000 + r)        # = script 27 folds
 min_since <- function(t0) round(as.numeric(difftime(Sys.time(), t0, units = "mins")), 1)
 
-# ------------------------------------------------------------------------------
 run("BLKUSE", {
   fit_spec_blk <- function(d, sp, mode, sets) {
     tr <- d[, setdiff(names(d), c("subject_id", "post_intub_daynum")), drop = FALSE]
@@ -46,7 +45,6 @@ run("BLKUSE", {
   print(as.data.frame(use))
 })
 
-# ------------------------------------------------------------------------------
 run("DAILY", {
   for (r in O34_DAILY_REPS) {
     ck <- file.path(O34_CK, sprintf("DAILY_r%02d.rds", r)); if (file.exists(ck)) next
@@ -62,7 +60,6 @@ run("DAILY", {
   print(as.data.frame(out[out$metric %in% c("d_lr_tier", "idi"), ]), digits = 3)
 })
 
-# ------------------------------------------------------------------------------
 run("TUNE", {
   set_cfg <- function(cfg) {
     if (exists("rpart", envir = globalenv(), inherits = FALSE)) rm("rpart", envir = globalenv())
@@ -116,7 +113,6 @@ run("TUNE", {
   print(as.data.frame(out[out$metric %in% c("d_lr_tier", "idi"), ]), digits = 3)
 })
 
-# ------------------------------------------------------------------------------
 run("DPERM", {
   fid <- fid10(1); t0 <- Sys.time()
   for (b in 0:O34_DPERM_B) {

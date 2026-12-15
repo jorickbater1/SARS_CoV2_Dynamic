@@ -2,10 +2,10 @@
 # SHOOTOUT: RAW DATA EDITION - Bootstrap CI for IDI + Permutation Test
 # rpart (REFIT on permuted data), ctree, glmnet, rsf, coxboost
 # CHANGE vs prefit version: the rpart permutation null now REFITS the integrated
-#   tree on each permuted dataset (parallel via rpart maxdepth=2; staged via
-#   build_staged_clin_omics), matching how the other models generate their null.
-#   Observed metrics still come from the LOADED trees, so IDI_Obs/LR_Gain are
-#   unchanged from the prefit run; only the two rpart p-values change.
+#  tree on each permuted dataset (parallel via rpart maxdepth=2. Staged via
+#  build_staged_clin_omics), matching how the other models generate their null.
+#  Observed metrics still come from the LOADED trees, so IDI_Obs/LR_Gain are
+#  unchanged from the prefit run. Only the two rpart p-values change.
 # ==============================================================================
 library(survival)
 library(rpart)
@@ -263,8 +263,8 @@ bootstrap_idi_shootout <- function(df, p_ref_full, p_int_full, B = 1000, seed = 
 
 # ==============================================================================
 # CORE METRICS FUNCTION: fit models on a (possibly permuted) df, return IDI+LR
-# refit_rpart = FALSE  -> rpart arms use the LOADED prefit trees (observed)
-# refit_rpart = TRUE   -> rpart arms REFIT the integrated tree on df (permutation)
+# refit_rpart = FALSE to rpart arms use the LOADED prefit trees (observed)
+# refit_rpart = TRUE to rpart arms REFIT the integrated tree on df (permutation)
 # ==============================================================================
 get_model_metrics_core <- function(df, clin_pool, omic_pool,
                                    fit_ref_rpart     = NULL,

@@ -33,7 +33,7 @@ deltas <- function(Q) c(
   d_cindex = cidx1(Q$time, Q$status, Q$risk) - cidx1(Q$time, Q$status, Q$risk_ref))
 avg_over_reps <- function(Q) colMeans(do.call(rbind, lapply(split(Q, Q$rep), deltas)), na.rm = TRUE)
 
-# ---- 1. subject-level bootstrap CIs ------------------------------------------------
+# Subject-level bootstrap CIs
 step("1 bootstrap CIs", {
   out <- list()
   for (g in split(PA, list(PA$spec, PA$model), drop = TRUE)) {
@@ -55,7 +55,7 @@ step("1 bootstrap CIs", {
   print(CI[CI$model %in% c("staged_apriori", "staged_half_bsv"), ], digits = 3)
 })
 
-# ---- 2. time-dependent AUC (IPCW cumulative/dynamic at each row's horizon) ------------
+# Time-dependent AUC (IPCW cumulative/dynamic at each row's horizon)
 auc_h <- function(t, s, r, h) {
   ok <- !is.na(r); t <- t[ok]; s <- s[ok]; r <- r[ok]
   cs <- survfit(Surv(t, 1 - s) ~ 1); G <- function(x) pmax(c(1, cs$surv)[findInterval(x, cs$time) + 1], 1e-3)
@@ -81,7 +81,7 @@ step("2 time-dependent AUC", {
   print(as.data.frame(S), digits = 3)
 })
 
-# ---- 3. subgroups ----------------------------------------------------------------------
+# Subgroups
 step("3 subgroups", {
   B <- as.data.frame(baseclin2); B$subject_id <- as.character(B$subject_id); B <- B[!duplicated(B$subject_id), ]
   info <- data.frame(subject_id = B$subject_id,
@@ -105,7 +105,7 @@ step("3 subgroups", {
   print(SG[SG$model == "staged_apriori", ], digits = 3)
 })
 
-# ---- 4. checks ---------------------------------------------------------------------------
+# Checks
 step("4 checks", {
   txt <- character(0); add <- function(...) { txt <<- c(txt, paste0(...)); message(paste0(...)) }
   fa <- setNames(lapply(c(7, 14, 21), function(tt) list(taxa = intersect(domain_taxa_all, rownames(microbiome_matrix_bin)),

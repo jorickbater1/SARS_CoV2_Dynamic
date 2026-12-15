@@ -11,7 +11,7 @@ lr_stat <- function(fit, df) {
 }
 lr_df <- function(fit, df) { s <- lr_stat(fit, df); if (s[2] > 1) s[1] / (s[2] - 1) else NA_real_ }
 
-# ---- C1: 2,000-feature trees ---------------------------------------------------------
+# 2,000-feature trees
 cat("\nC1  SLOPE parallel gain over clinical, 2,000 features (2000f0514) vs 1,000 (top level)\n")
 for (src in c("2000f0514", ".")) {
   sets <- readRDS(file.path(src, "lm_slope_sets_mefandbsv.rds"))
@@ -27,7 +27,7 @@ s2k <- s2k %>% filter(mode == "SLOPE", tree %in% c("clinonly4", "clin+omics4")) 
 cat("  2,000 from saved split_summary.csv (what Supp Fig 3 plots):\n"); print(as.data.frame(s2k), digits = 3)
 cat("  -> if the two 2,000 rows differ at LM_35/LM_42, the saved 2,000 summary is stale too.\n")
 
-# ---- C2 / C3: gains over the clinical tree by landmark, from the patched summaries -------
+# Gains over the clinical tree by landmark, from the patched summaries
 ss  <- read.csv("split_summary.csv", stringsAsFactors = FALSE)
 idi <- readRDS("split_summary_idi.rds")
 gains <- ss %>% mutate(v = ifelse(n_leaves > 1, logrank / (n_leaves - 1), NA)) %>%

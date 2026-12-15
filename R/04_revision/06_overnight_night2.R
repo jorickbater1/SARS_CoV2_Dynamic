@@ -3,7 +3,7 @@
 
 suppressPackageStartupMessages({ library(survival); library(rpart); library(dplyr); library(tidyr) })
 
-# ---- settings --------------------------------------------------------------
+# Settings
 N2_CV_REPEATS   <- 5                    # first 5 of the 10 folds used in 02 / 05
 N2_SPECS        <- c("LM_7", "LM_14", "LM_21", "S07_14_21")
 N2_RSF_NTREE    <- 200
@@ -21,7 +21,7 @@ N2_SEED         <- 3030
 N2_NICE         <- 10
 if (exists("N2_OVERRIDES")) for (nm in names(N2_OVERRIDES)) assign(nm, N2_OVERRIDES[[nm]])
 
-# ---- helpers from 01 and the 02 pipeline (not run) -------------------------
+# Helpers from 01 and the 02 pipeline (not run)
 if (!exists("lm_locf_sets") || !exists("locf_trees_clinonly4"))
   stop("Run Reduced_Long_Update_v18.R and Reduced_Rpart_Alt_v14.R first.")
 if (!exists("fit_core_models") || !exists("save_out")) {
@@ -76,9 +76,7 @@ pred_frame <- function(sp, model, fold, dte, risk_te, risk_tr) {
              leaf = as.integer(tier), risk = risk_te, tier = tier, stringsAsFactors = FALSE)
 }
 
-# ==============================================================================
-# M. MEFISTO BREAKPOINT
-# ==============================================================================
+# Mefisto breakpoint
 jacc <- function(a, b) if (!length(union(a, b))) NA_real_ else length(intersect(a, b)) / length(union(a, b))
 
 job_mefisto <- function() {
@@ -114,9 +112,7 @@ job_mefisto <- function() {
   saveRDS(dplyr::bind_rows(out), ck)
 }
 
-# ==============================================================================
-# K. TUNED BENCHMARKS
-# ==============================================================================
+# Tuned benchmarks
 breslow_risk <- function(time, status, lp_tr, lp_new, h) {
   ev <- sort(unique(time[status == 1]))
   if (!length(ev)) return(rep(0, length(lp_new)))
@@ -258,9 +254,7 @@ fit_rsf_ranger <- function(dtr, dte, vars, seed) {
        info = paste0("ranger;min.node.size=", best$ns, ";p=", ncol(X$tr), ";oob_err=", round(best$err, 3)))
 }
 
-# ------------------------------------------------------------------------------
-# S. SOFA / APACHE II benchmarks (R2 Table 2 vs Supp Table 1; R4)
-# ------------------------------------------------------------------------------
+# SOFA / APACHE II benchmarks (R2 Table 2 vs Supp Table 1. R4)
 add_scores <- function(d) {
   if (!exists("calculate_sofa") || !exists("calculate_apache2")) stop("calculate_sofa / calculate_apache2 not found (run v18)")
   as.data.frame(calculate_apache2(calculate_sofa(d)))
@@ -451,9 +445,7 @@ job_bench <- function(r) {
   nlog("K benchmark repeat ", r, " done (", round(as.numeric(difftime(Sys.time(), t0, units = "mins")), 1), " min)")
 }
 
-# ==============================================================================
-# J. JOINT MODEL AND DYNFOREST (first CV repeat)
-# ==============================================================================
+# JOINT MODEL AND DYNFOREST (first CV repeat)
 long_markers <- function(subjects) {
   m <- intersect(N2_JM_MARKERS, unique(as.character(data_reduced$input_type)))
   d <- data_reduced %>%
@@ -581,9 +573,7 @@ job_jm_df <- function() {
 }
 
 if (!isTRUE(get0("N2_DEFINE_ONLY", ifnotfound = FALSE))) {   # 07 sources this file for its helpers only
-# ==============================================================================
-# QUEUE: MEFISTO, benchmark r1, JM/DynForest, benchmark r2..r5
-# ==============================================================================
+# MEFISTO, benchmark r1, JM/DynForest, benchmark r2..r5
 nlog("Night 2 start")
 run_job <- function(label, f, ...) tryCatch(f(...), error = function(e) nlog("JOB FAILED ", label, ": ", conditionMessage(e)))
 run_job("S", job_table2)
@@ -592,9 +582,7 @@ run_job("K1", job_bench, 1)
 run_job("J", job_jm_df)
 for (r in seq_len(N2_CV_REPEATS)[-1]) run_job(paste0("K", r), job_bench, r)
 
-# ==============================================================================
-# SUMMARIES
-# ==============================================================================
+# Summaries
 q <- function(x, p) unname(quantile(x, p, na.rm = TRUE))
 fm <- file.path(N2_CK, "M_mefisto.rds")
 if (file.exists(fm)) {

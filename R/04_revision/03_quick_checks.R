@@ -68,9 +68,7 @@ B$vent_days    <- if ("outcome_vent_days" %in% names(B)) suppressWarnings(as.num
 B$analytic     <- B$subject_id %in% as.character(baseclin2$subject_id)
 Ba <- B[B$analytic, ]
 
-# ------------------------------------------------------------------------------
-# E1. OUTCOME AND CENSORING INVENTORY
-# ------------------------------------------------------------------------------
+# Outcome and censoring inventory
 message("\n=== E1: outcome and censoring inventory ===")
 Ba$group <- dplyr::case_when(
   Ba$dead_hosp & Ba$t_raw <= 60                ~ "died in hospital by day 60",
@@ -99,13 +97,11 @@ enote("Discharged alive before day 60: ", sum(grepl("^discharged", Ba$group)),
       " (to hospice: ", sum(Ba$group == "discharged to hospice before day 60"), "). ",
       "These are censored at discharge in the published analysis.")
 
-# ------------------------------------------------------------------------------
-# E2. OUTCOME DEFINITION SENSITIVITY
-#   A  published: discharge censored at discharge (KM)
-#   B  discharged alive assumed alive at day 60; hospice discharge counted as death
-#   C  competing risks: discharge alive is a competing event (Aalen Johansen CIF,
-#      Fine and Gray test across terminal nodes); hospice counted as death
-# ------------------------------------------------------------------------------
+# Outcome definition sensitivity
+# A published: discharge censored at discharge (KM)
+# B discharged alive assumed alive at day 60. Hospice discharge counted as death
+# C competing risks: discharge alive is a competing event (Aalen Johansen CIF,
+# Fine and Gray test across terminal nodes). Hospice counted as death
 message("\n=== E2: outcome definition sensitivity ===")
 outcome_defs <- function(d) {
   info <- B[match(as.character(d$subject_id), B$subject_id), ]
@@ -139,7 +135,7 @@ fg_test <- function(time, st, leaf) {
                    leaf = droplevels(leaf))
   out <- tryCatch({
     fg <- finegray(Surv(time, fs) ~ ., data = dd, etype = "death")
-    # nodes without deaths give infinite coefficients; the score test is still valid
+    # nodes without deaths give infinite coefficients. The score test is still valid
     cf <- suppressWarnings(coxph(Surv(fgstart, fgstop, fgstatus) ~ leaf, weights = fgwt, data = fg))
     c(chisq = unname(cf$score), df = length(coef(cf)))
   }, error = function(e) c(chisq = NA_real_, df = NA_real_))
@@ -202,9 +198,7 @@ E2$definition <- dplyr::recode(E2$definition,
 save_out(E2, "E2_outcome_definition_sensitivity.csv", "R1 (5); R2 estimand",
          "Tier separation and IDI under three outcome definitions; published trees and trees refit under B")
 
-# ------------------------------------------------------------------------------
-# E3. RISK SET RESTRICTED TO VENTILATED PATIENTS
-# ------------------------------------------------------------------------------
+# Risk set restricted to ventilated patients
 message("\n=== E3: ventilated at landmark risk set ===")
 E3_agree <- list(); E3 <- list()
 for (mode in MODES) for (nm in LM_NAMES) {
@@ -237,10 +231,8 @@ save_out(dplyr::bind_rows(E3_agree), "E3_ventilated_definitions.csv", "R1 (5); e
 save_out(dplyr::bind_rows(E3), "E3_ventilated_risk_set.csv", "R1 (5); estimand",
          "Trees refit on the ventilated risk set vs all hospitalized patients (in sample)")
 
-# ------------------------------------------------------------------------------
-# E4. INTERCURRENT INFECTION EVENTS (VAP PROXY)
-#   VAP proxy: first positive sputum culture on or after day VAP_MIN_DAY.
-# ------------------------------------------------------------------------------
+# Intercurrent infection events (VAP proxy)
+# VAP proxy: first positive sputum culture on or after day VAP_MIN_DAY.
 message("\n=== E4: intercurrent infection events ===")
 cult <- data_reduced %>%
   dplyr::filter(input_type %in% c("sputum_culture_pos", "blood_culture_pos")) %>%
@@ -321,9 +313,7 @@ save_out(dplyr::bind_rows(E4c), "E4_vap_as_candidate.csv", "R3 intercurrent even
 enote("VAP proxy = first positive sputum culture on or after day ", VAP_MIN_DAY,
       "; subjects with a VAP proxy event: ", sum(!is.na(vap_day[as.character(Ba$subject_id)])), ".")
 
-# ------------------------------------------------------------------------------
-# E5. OVERLAP WITH SULAIMAN 2021
-# ------------------------------------------------------------------------------
+# Overlap with sulaiman 2021
 message("\n=== E5: overlap with Sulaiman 2021 ===")
 omics_subj <- unique(sub("_.*", "", common_samples))
 first_samp <- tapply(as.numeric(sub(".*_", "", common_samples)), sub("_.*", "", common_samples), min)
@@ -350,9 +340,7 @@ if (!is.null(SULAIMAN_IDS)) {
         sum(cand), " of ", sum(Ba$has_omics), " patients with paired omics. Set SULAIMAN_IDS for an exact count.")
 }
 
-# ------------------------------------------------------------------------------
-# E6. SOFA / APACHE II COMPONENTS (v18 coding)
-# ------------------------------------------------------------------------------
+# SOFA / APACHE II COMPONENTS (v18 coding)
 message("\n=== E6: SOFA / APACHE II components ===")
 if (exists("lm_locf_sets_sofa")) {
   comp <- c("sofa_resp", "sofa_coag", "sofa_liver", "sofa_cv", "sofa_renal", "sofa_cns")
@@ -374,9 +362,7 @@ if (exists("lm_locf_sets_sofa")) {
         "on_ventilator; cardiovascular uses pressor count, inotrope and MAP rather than vasopressor doses.")
 } else enote("lm_locf_sets_sofa not found; E6 skipped.")
 
-# ------------------------------------------------------------------------------
-# E7. MANUSCRIPT TABLES FROM THE VALIDATION RUN
-# ------------------------------------------------------------------------------
+# Manuscript tables from the validation run
 message("\n=== E7: validation tables ===")
 fcv <- file.path(OUT_DIR, "D_cv_summary.csv"); fbt <- file.path(OUT_DIR, "D_boot_summary.csv")
 fwv <- file.path(OUT_DIR, "D_wave_summary.csv"); fsl <- file.path(OUT_DIR, "D_selection_frequency.csv")
@@ -419,7 +405,6 @@ if (all(file.exists(c(fcv, fbt)))) {
   }
 } else enote("Validation outputs not found in ", OUT_DIR, "; E7 skipped.")
 
-# ------------------------------------------------------------------------------
 writeLines(c("Facts for the response letter (03_quick_checks.R).", "", E_notes),
            file.path(OUT_DIR, "E0_notes.txt"))
 write.csv(manifest, file.path(OUT_DIR, "00_manifest.csv"), row.names = FALSE)

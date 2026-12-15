@@ -98,7 +98,7 @@ split_summary_idi <- calculate_all_idi(split_summary, list_map, lm_locf_sets, lm
 # ==============================================================================
 
 clean_idi_df <- split_summary_idi %>%
-  # Convert "LM_12" -> 12
+  # Convert "LM_12" to 12
   mutate(landmark_time = as.numeric(str_extract(landmark, "\\d+"))) %>%
   # Nice Labels
   mutate(tree_label = recode_factor(tree,

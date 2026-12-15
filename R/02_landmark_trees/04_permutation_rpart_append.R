@@ -49,7 +49,7 @@ categoricalcov <- c(
 )
 
 # ==============================================================================
-# HELPERS  (copied verbatim from your tree-building + shootout scripts)
+# HELPERS (copied verbatim from your tree-building + shootout scripts)
 # ==============================================================================
 get_standard_prob_60 <- function(df, group_ids, horizon = 60) {
   ug <- unique(group_ids)
@@ -248,7 +248,7 @@ write.csv(rpart_refit_pvals, "rpart_refit_pvals.csv", row.names = FALSE)
 # ==============================================================================
 # Overwrite the two rpart rows' p-values in shootout_results_df with the
 # corrected refit permutation p-values. Keeps bootstrap CIs (IDI_lo/IDI_hi)
-# and observed values from the original; only IDI_pval / LR_pval change.
+# and observed values from the original. Only IDI_pval / LR_pval change.
 # ==============================================================================
 library(dplyr)
 

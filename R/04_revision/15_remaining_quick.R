@@ -17,7 +17,7 @@ step <- function(label, expr) tryCatch({ force(expr); nlog(label, " done") }, er
 N4_CK <- file.path(OUT_DIR, "night4_ck")
 LMN <- paste0("LM_", R15_LMS)
 
-# ---- 1. calibration figure ---------------------------------------------------------
+# Calibration figure
 step("1 calibration figure", {
   f <- file.path(OUT_DIR, "N4_F_calibration_by_tier.csv"); if (!file.exists(f)) stop("N4_F_calibration_by_tier.csv not found")
   cal <- read.csv(f)
@@ -36,7 +36,7 @@ step("1 calibration figure", {
   ggsave(file.path(OUT_DIR, "R15_calibration_by_tier.pdf"), p, width = 11, height = 4.2)
 })
 
-# ---- 2. NRI ------------------------------------------------------------------------
+# NRI
 step("2 NRI", {
   fA <- list.files(N4_CK, "^A_cv5_r\\d+\\.rds$", full.names = TRUE); if (!length(fA)) stop("night 4 A checkpoints not found")
   P <- dplyr::bind_rows(lapply(fA, function(f) readRDS(f)$P))
@@ -60,13 +60,13 @@ step("2 NRI", {
   save_out(S, "R15_NRI_summary.csv", "R2 Major 3 (NRI)", "NRI vs clinical tree, nested 5-fold CV x 5: mean, repeats > 0, min, max")
 })
 
-# ---- helpers: omics sample days and sample age --------------------------------------
+# Helpers: omics sample days and sample age
 samp <- unique(c(colnames(transcriptome_matrix), colnames(microbiome_matrix_bin)))
 SDAYS <- split(as.numeric(sub(".*_", "", samp)), sub("_.*", "", samp))
 sample_age <- function(subj, lm) mapply(function(s, t) {
   d <- SDAYS[[as.character(s)]]; d <- d[!is.na(d) & d <= t]; if (length(d)) t - max(d) else NA_real_ }, subj, lm)
 
-# ---- 3. omics sample age as a covariate ----------------------------------------------
+# Omics sample age as a covariate
 run3 <- function() {
   DOM_T <- intersect(domain_taxa_all, rownames(microbiome_matrix_bin)); DOM_G <- intersect(domain_genes_all, rownames(transcriptome_matrix))
   fa <- setNames(lapply(LMN, function(lm) list(taxa = DOM_T, genes = DOM_G)), LMN)
@@ -104,7 +104,7 @@ run3 <- function() {
 }
 step("3 sample age covariate", run3())
 
-# ---- 4. per landmark table ----------------------------------------------------------------
+# Per landmark table
 step("4 per landmark table", {
   tab <- dplyr::bind_rows(lapply(names(lm_locf_sets), function(nm) {
     d <- get_model_df(nm, "LOCF", keep_id = TRUE); tt <- as.numeric(sub("LM_", "", nm))
@@ -120,7 +120,7 @@ step("4 per landmark table", {
   save_out(tab, "R15_per_landmark_table.csv", "R1 (1), (5)", "Risk set, deaths, censoring, omics availability and age of most recent omics sample per landmark")
 })
 
-# ---- 5. included vs excluded ------------------------------------------------------------
+# Included vs excluded
 step("5 included vs excluded", {
   B <- if (exists("baseclin")) as.data.frame(baseclin) else as.data.frame(baseclin2)
   B$subject_id <- as.character(B$subject_id); B <- B[!duplicated(B$subject_id), ]
@@ -146,7 +146,7 @@ step("5 included vs excluded", {
   save_out(res, "R15_included_vs_excluded.csv", "R4 selection bias", "Included vs excluded patients (excluded = in the baseline file but not in the analytic cohort)")
 })
 
-# ---- 6. clinical variable table -------------------------------------------------------------
+# Clinical variable table
 step("6 clinical variable table", {
   cv <- unique(c(numericcov, categoricalcov))
   dr <- data_reduced[data_reduced$input_type %in% cv, ]
@@ -162,7 +162,7 @@ step("6 clinical variable table", {
   save_out(tab, "R15_clinical_variable_table.csv", "R4 clinical feature list", "Clinical variables: type, coverage, patient-days measured, missingness at each landmark (definition column to fill)")
 })
 
-# ---- 7. importance: primary vs surrogate ----------------------------------------------------
+# Importance: primary vs surrogate
 step("7 importance decomposition", {
   prim <- function(fit) {
     fr <- fit$frame; if (is.null(fr) || !any(fr$var != "<leaf>")) return(numeric(0))

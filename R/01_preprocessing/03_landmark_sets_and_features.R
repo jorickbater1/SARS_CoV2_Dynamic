@@ -191,13 +191,13 @@ for (tt in all_t) {
 # ================================================================
 supp8 <- read.csv("supp_table8_features.csv", stringsAsFactors = FALSE)
 
-# MG + MT -> taxa (substring match against rownames; fixed = TRUE handles brackets/special chars)
+# MG + MT to taxa (substring match against rownames. Fixed = TRUE handles brackets/special chars)
 supp8_taxa_patterns <- supp8$Feature[supp8$Type %in% c("MG", "MT")]
 rn_mb <- rownames(microbiome_matrix_bin)
 domain_taxa_all <- unique(unlist(lapply(supp8_taxa_patterns, function(p)
   rn_mb[grepl(tolower(p), tolower(rn_mb), fixed = TRUE)])))
 
-# HT -> genes (exact match against rownames)
+# HT to genes (exact match against rownames)
 supp8_genes      <- supp8$Feature[supp8$Type == "HT"]
 domain_genes_all <- intersect(supp8_genes, rownames(transcriptome_matrix))
 
@@ -507,7 +507,7 @@ for (i in seq_along(LMs)) {
     message(msg); lm_errors <- c(lm_errors, msg)
   }
   
-  # ---- (d) BSV top-up to FEAT_BUDGET (default 1000; set FEAT_BUDGET <- 2000 before sourcing for Supp Fig 4) ----
+  # ---- (d) BSV top-up to FEAT_BUDGET (default 1000. Set FEAT_BUDGET <- 2000 before sourcing for Supp Fig 4) ----
   feats <- bsv_topup(mef_taxa, mef_genes, mb_vars_lm, tx_vars_lm,
                      domain_taxa_all, domain_genes_all,
                      budget = if (exists("FEAT_BUDGET")) FEAT_BUDGET else 1000)

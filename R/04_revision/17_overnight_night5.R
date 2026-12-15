@@ -21,7 +21,7 @@ nlog <- function(...) {
 }
 FOLDS_D <- function(r) make_folds(paste(VAL_SUBJ$strat, VAL_SUBJ$wave), 3, N4_SEED + 7 * r)   # identical to night 4 D
 
-# ---- V: ventilated risk set --------------------------------------------------------
+# Ventilated risk set
 spec_df_n5 <- spec_df
 vent_on  <- function() spec_df <<- function(sets, sp, mode) {
   d <- spec_df_n5(sets, sp, mode)
@@ -46,8 +46,8 @@ job_V <- function(r) {
        paste(names(table(P$spec[P$model == "clinonly4"])), table(P$spec[P$model == "clinonly4"]), sep = "=", collapse = " "))
 }
 
-# ---- T: tree size sensitivity ------------------------------------------------------
-# Every tree in the pipeline calls rpart(); a global wrapper changes the control settings
+# Tree size sensitivity
+# Every tree in the pipeline calls rpart(). A global wrapper changes the control settings
 T_SET <- list(deep = list(add = 1, mb = NULL), bigleaf = list(add = 0, mb = 15))
 tree_on <- function(s) {
   cfg <- T_SET[[s]]
@@ -76,16 +76,14 @@ job_T <- function(s, r) {
   nlog("T ", s, " repeat ", r, " done (", mins(t0), " min); mean test leaves = ", round(mean(lv$leaves), 1))
 }
 
-# ==============================================================================
-# QUEUE  (V and T first so they finish; E2 is resumable)
-# ==============================================================================
+# QUEUE (V and T first so they finish. E2 is resumable)
 nlog("Night 5 start (E2 target ", N5_PERM_B, " permutations)")
 run5 <- function(label, f, ...) tryCatch(f(...), error = function(e) {
   vent_off(); tree_off(); restore_omics(); nlog("JOB FAILED ", label, ": ", conditionMessage(e)) })
 for (r in N5_V_REPS) run5(paste0("V", r), job_V, r)
 for (s in names(T_SET)) for (r in N5_T_REPS) run5(paste0("T_", s, r), job_T, s, r)
 # E2 in parallel: each worker is a forked copy, so permuting its omics matrices cannot
-# affect the others; one checkpoint per permutation, same seeds as night 4 (resumable)
+# affect the others. One checkpoint per permutation, same seeds as night 4 (resumable)
 job_E2 <- function() {
   t0 <- Sys.time()
   todo <- Filter(function(b) !file.exists(file.path(N4_CK, sprintf("E_perm_%03d.rds", b))), 0:N5_PERM_B)
@@ -108,9 +106,7 @@ job_E2 <- function() {
 }
 run5("E2", job_E2)
 
-# ==============================================================================
 # SUMMARIES (deltas vs the clinical tree fit on the same rows and settings)
-# ==============================================================================
 RV <- lapply(list.files(N5_CK, "^V_r\\d+\\.rds$", full.names = TRUE), readRDS)
 LV <- dplyr::bind_rows(lapply(RV, `[[`, "metrics"))
 if (nrow(LV)) save_out(summ(add_deltas(LV, c("design", "rep", "agg", "spec", "eval_lm")), c("design", "agg")),
@@ -138,7 +134,7 @@ if (nrow(obs) && nrow(nul)) {
   }))
   mx_all <- function(specs) nul %>% dplyr::filter(spec %in% specs) %>% dplyr::group_by(perm) %>%
     dplyr::summarise(max_idi = max(idi, na.rm = TRUE), max_dlr = max(d_lr_tier, na.rm = TRUE), .groups = "drop")
-  mx <- mx_all(LMN); mx2 <- mx_all(unique(nul$spec))          # landmarks only; landmarks + stack
+  mx <- mx_all(LMN); mx2 <- mx_all(unique(nul$spec))          # landmarks only. Landmarks + stack
   pv$p_idi_maxcorr <- sapply(pv$obs_idi, function(x) (1 + sum(mx$max_idi >= x)) / (1 + nrow(mx)))
   pv$p_dlr_maxcorr <- sapply(pv$obs_d_lr_tier, function(x) (1 + sum(mx$max_dlr >= x)) / (1 + nrow(mx)))
   pv$p_idi_maxcorr_incl_stack <- sapply(pv$obs_idi, function(x) (1 + sum(mx2$max_idi >= x)) / (1 + nrow(mx2)))

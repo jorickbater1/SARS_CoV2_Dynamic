@@ -4,22 +4,22 @@ suppressPackageStartupMessages({
   library(survival); library(rpart); library(dplyr); library(tidyr); library(party)
 })
 
-# ---- settings --------------------------------------------------------------
+# Settings
 N1_CV_REPEATS  <- 10      # same folds as 02 (seeds VAL_SEED + r)
 N1_BAGS        <- 50      # trees per bagged model
 N1_TOP_OMICS   <- 10      # in-fold univariate log-rank screen for the bagged model
-N1_PERM_B      <- 100     # permutations (p resolution 0.01); raise later, finished chunks are kept
+N1_PERM_B      <- 100     # permutations (p resolution 0.01). Raise later, finished chunks are kept
 N1_PERM_CHUNK  <- 10      # permutations per checkpoint
 N1_RUN_1K2K    <- TRUE    # rebuild Supp Fig 4 tree sets at the end
 N1_SEED        <- 2026
 N1_NICE        <- 10      # lower this R process's CPU priority so the Mac stays usable
 if (exists("N1_OVERRIDES")) for (nm in names(N1_OVERRIDES)) assign(nm, N1_OVERRIDES[[nm]])
 
-# ---- load 01 helpers and 02 pipeline without running them -------------------
+# Load 01 helpers and 02 pipeline without running them
 if (!exists("lm_locf_sets") || !exists("locf_trees_clinonly4"))
   stop("Run Reduced_Long_Update_v18.R and Reduced_Rpart_Alt_v14.R first.")
 if (!exists("fit_core_models") || !exists("save_out")) {
-  # 01 rewrites 00_notes_for_response.txt on exit; keep the existing one
+  # 01 rewrites 00_notes_for_response.txt on exit. Keep the existing one
   nf <- file.path(if (exists("OUT_DIR")) OUT_DIR else "revision_out", "00_notes_for_response.txt")
   keep <- if (file.exists(nf)) readLines(nf) else NULL
   RUN_A <- FALSE; RUN_B <- FALSE; RUN_CV <- FALSE; CV_SMOKE <- FALSE
@@ -59,9 +59,7 @@ nlog <- function(...) {
   cat(msg, "\n", file = N1_LOG, append = TRUE); message(msg)
 }
 
-# ==============================================================================
 # BAGGED CTREE (mechanism from Covid_Ctree_Bag_v7.R, inside the manuscript pipeline)
-# ==============================================================================
 uni_logrank_p <- function(time, event, X) {
   s <- Surv(time, event)
   vapply(names(X), function(v) {
@@ -163,7 +161,7 @@ tertile_tier <- function(risk_train, risk_new) {
   as.character(cut(risk_new, c(-Inf, br, Inf), labels = FALSE))
 }
 
-# Bagged clinical and clinical + omics for every spec; returns prediction rows
+# Bagged clinical and clinical + omics for every spec. Returns prediction rows
 bag_specs <- function(tr_sets, te_sets, fold, seed) {
   rows <- list(); sel <- list()
   for (sp in SPECS) {
@@ -207,9 +205,7 @@ eval_with_ref <- function(PR, ref) {
   out
 }
 
-# ==============================================================================
-# JOBS
-# ==============================================================================
+# Jobs
 S_ALL <- VAL_SUBJ$subject_id
 
 job_cv <- function(r) {
@@ -293,9 +289,7 @@ for (q in queue) {
            error = function(e) nlog("JOB FAILED ", q[[1]], " ", q[[2]], ": ", conditionMessage(e)))
 }
 
-# ==============================================================================
-# SUMMARIES
-# ==============================================================================
+# Summaries
 summarise_night1 <- function() {
   q <- function(x, p) unname(quantile(x, p, na.rm = TRUE))
   fcv <- list.files(N1_CK, "^F_cv_r\\d+\\.rds$", full.names = TRUE)
@@ -359,9 +353,7 @@ summarise_night1 <- function() {
 summarise_night1()
 nlog("Night 1 summaries written.")
 
-# ==============================================================================
-# H. SUPP FIG 4 TREE SETS (optional, last; replaces session objects)
-# ==============================================================================
+# SUPP FIG 4 TREE SETS (optional, last. Replaces session objects)
 if (N1_RUN_1K2K && file.exists("04_rebuild_1k_2k.R")) {
   nlog("H: rebuilding 1,000 and 2,000 feature tree sets")
   tryCatch(source("04_rebuild_1k_2k.R"), error = function(e) nlog("H failed: ", conditionMessage(e)))

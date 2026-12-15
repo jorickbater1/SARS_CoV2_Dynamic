@@ -5,7 +5,7 @@ if (!exists("FIG_IN"))  FIG_IN  <- "revision_out"
 if (!exists("FIG_EXT")) FIG_EXT <- file.path(FIG_IN, "ext")
 FIG_OUT <- file.path(FIG_IN, "figures"); dir.create(FIG_OUT, recursive = TRUE, showWarnings = FALSE)
 
-# ---- shared style -------------------------------------------------------------------
+# Shared style
 model_lab <- c(clinonly4 = "Clinical only", clin = "Clinical only",
                staged_apriori = "Staged (a priori)", parallel_apriori = "Parallel (a priori)",
                staged_half_bsv = "Staged (half and half)", parallel_half_bsv = "Parallel (half and half)",
@@ -31,17 +31,15 @@ save_fig <- function(p, name, w, h) {
   message("saved ", name)
 }
 rd <- function(f, dir = FIG_IN) { p <- file.path(dir, f); if (file.exists(p)) read.csv(p, stringsAsFactors = FALSE) else { message("missing ", p); NULL } }
-# Only Fig 4 (consistent signals; no cross validation) is still made here; every out-of-fold figure
-# now comes from 29_supp_oof_figures.R on the declared 10-fold design. Set FIG_ONLY to run others.
+# Only Fig 4 (consistent signals. No cross validation) is still made here. Every out-of-fold figure
+# now comes from 29_supp_oof_figures.R on the 10-fold design. Set FIG_ONLY to run others.
 if (!exists("FIG_ONLY")) FIG_ONLY <- "Fig 4"
 fig <- function(label, expr) { if (!label %in% FIG_ONLY) return(invisible(NULL))
   tryCatch(force(expr), error = function(e) message("FAILED ", label, ": ", conditionMessage(e))) }
 specs <- names(spec_lab)
 lm_factor <- function(x) factor(spec_lab[x], levels = spec_lab)
 
-# ==============================================================================
 # Fig 2: out-of-fold gains across designs
-# ==============================================================================
 fig("Fig 2", {
   MODELS <- c("staged_apriori", "parallel_apriori")
   ci <- rd("R19_bootstrap_ci.csv"); d3 <- rd("N4_D_cv3_summary.csv"); g <- rd("N4_G_temporal.csv"); au <- rd("R19_tdauc.csv")
@@ -85,9 +83,7 @@ fig("Fig 2", {
   save_fig(p, "Fig2_out_of_fold_gains", 11, 13)
 })
 
-# ==============================================================================
 # Fig 3c: split recurrence across training folds
-# ==============================================================================
 fig("Fig 3c", {
   sf <- rd("N6_F_split_stability.csv"); if (is.null(sf)) stop("no split stability file")
   S <- sf %>% filter(model == "staged", spec %in% specs) %>% group_by(spec) %>% slice_max(freq, n = 10, with_ties = FALSE) %>% ungroup() %>%
@@ -105,9 +101,7 @@ fig("Fig 3c", {
   save_fig(p, "Fig3c_split_recurrence", 14, 5)
 })
 
-# ==============================================================================
 # Fig 4: consistent signals
-# ==============================================================================
 fig("Fig 4", {
   EXCL <- "coronavirus|SARS|Tenacibaculum"         # infecting virus and likely contaminant, excluded in 22 as well
   TAG <- if (file.exists(file.path(FIG_IN, "R22x_observed_features.csv"))) "R22x" else { message("R22x outputs missing: rerun 22 (exclusions)"); "R22" }
@@ -153,9 +147,7 @@ fig("Fig 4", {
   save_fig(p, "Fig4_consistent_signals", 13, 10)
 })
 
-# ==============================================================================
 # Fig 7: generalizability (TEDDY, HMP2, simulation)
-# ==============================================================================
 fig("Fig 7", {
   xs <- rd("X_cv_summary.csv", FIG_EXT); sm <- rd("X_sim_summary.csv", FIG_EXT)
   out <- list()
@@ -195,9 +187,7 @@ fig("Fig 7", {
   save_fig(p, "Fig7_generalizability", 11, 14)
 })
 
-# ==============================================================================
 # Supplementary figures
-# ==============================================================================
 fig("S calibration", {
   cl <- rd("N4_F_calibration_by_tier.csv"); if (is.null(cl)) stop("no calibration file")
   C <- cl %>% filter(model %in% c("clinonly4", "staged_apriori", "parallel_apriori"), spec %in% specs) %>%

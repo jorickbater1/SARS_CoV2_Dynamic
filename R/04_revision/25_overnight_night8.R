@@ -6,13 +6,13 @@ N8_TUNE_REPS  <- 1:3
 N8_TEDDY_REPS <- 1:5
 N8_SEED       <- 8888
 N8_DAILY_LMS  <- 7:21              # DAILY: landmarks every day, days 7 to 21 (declared 2026-10-27, before running)
-N8_DAILY_PERM_B <- 100             # DAILY permutations (~3 to 6 min each; resumable, runs last)
+N8_DAILY_PERM_B <- 100             # DAILY permutations (~3 to 6 min each. Resumable, runs last)
 N8_GRID <- list(default = list(add = 0, mb = NULL), mb15 = list(add = 0, mb = 15), mb25 = list(add = 0, mb = 25),
                 depth3 = list(add = 1, mb = NULL), depth3_mb15 = list(add = 1, mb = 15), depth3_mb25 = list(add = 1, mb = 25))
 if (exists("N8_OVERRIDES")) for (nm in names(N8_OVERRIDES)) assign(nm, N8_OVERRIDES[[nm]])
 N8_JOBS <- get0("N8_JOBS", ifnotfound = c("SUB", "BLK", "CENS", "SUPER", "DAILY", "TUNE", "TEDDY", "DAILY_PERM"))
 
-N4_OVERRIDES <- list(N4_PERM_B = 40)          # helpers only; night 4 jobs are saved and skip
+N4_OVERRIDES <- list(N4_PERM_B = 40)          # helpers only. Night 4 jobs are saved and skip
 source("14_overnight_night4.R")
 rm(N4_OVERRIDES)
 
@@ -26,7 +26,7 @@ step <- function(label, expr) { if (!label %in% N8_JOBS) return(invisible(NULL))
   tryCatch({ force(expr); nlog("done ", label, " (", mins(t0), " min)") },
            error = function(e) nlog("FAILED ", label, ": ", conditionMessage(e)), finally = reset_all()) }
 
-# ---- shared helpers ------------------------------------------------------------------
+# Shared helpers
 cidx1 <- function(t, s, r) { ok <- !is.na(r); if (length(unique(r[ok])) < 2) return(0.5)
   tryCatch(survival::concordance(Surv(t[ok], s[ok]) ~ r[ok], reverse = TRUE)$concordance, error = function(e) NA_real_) }
 lrd <- function(t, s, g) { v <- tryCatch(unname(logrank_per_df(t, s, g)[["chisq_per_df"]]), error = function(e) NA_real_); if (is.null(v)) NA_real_ else v }
@@ -42,7 +42,7 @@ ipcw_idi <- function(Q) {          # IDI with censoring weights, censoring KM st
 dstats <- function(Q) c(idi = calc_idi(Q$risk_ref, Q$risk, Q$status),
   d_lr_tier = lrd(Q$time, Q$status, Q$tier) - lrd(Q$time, Q$status, Q$tier_ref),
   d_cindex = cidx1(Q$time, Q$status, Q$risk) - cidx1(Q$time, Q$status, Q$risk_ref), idi_ipcw = ipcw_idi(Q))
-# P: rows rep, spec, model, subject_id, row_lm, time, status, h, risk, tier -> deltas vs ref with subject bootstrap CI
+# Rows rep, spec, model, subject_id, row_lm, time, status, h, risk, tier to deltas vs ref with subject bootstrap CI
 delta_ci <- function(P, models, ref = "clinonly4", B = N8_B, label = NULL, alpha = 0.05) {
   P$status <- as.integer(P$status == 1)
   R <- P[P$model == ref, c("rep", "spec", "subject_id", "row_lm", "risk", "tier")]; names(R)[5:6] <- c("risk_ref", "tier_ref")
@@ -78,9 +78,7 @@ PA <- if (length(fA)) dplyr::bind_rows(lapply(fA, function(f) readRDS(f)$P)) els
 if (!is.null(PA)) { PA$rep <- as.integer(PA$rep); PA <- PA[PA$model %in% c("clinonly4", "staged_apriori", "parallel_apriori"), ] }
 nlog("Night 8 start; jobs: ", paste(N8_JOBS, collapse = " "), "; night 4 A rows: ", if (is.null(PA)) 0 else nrow(PA))
 
-# ==============================================================================
-# SUB: same subsample (patients still at risk at day 21)
-# ==============================================================================
+# Same subsample (patients still at risk at day 21)
 step("SUB", {
   R21 <- unique(as.character(build_lm_union(S_ALL, 21, "bsv_apriori", f_apriori(), slopes = FALSE)$locf$LM_21$subject_id))
   nlog("  day 21 risk set: ", length(R21), " patients")
@@ -111,9 +109,7 @@ step("SUB", {
   print(as.data.frame(out[out$metric %in% c("d_lr_tier", "idi"), ]), digits = 3)
 })
 
-# ==============================================================================
-# BLK: block-missingness indicator as an omics-side candidate
-# ==============================================================================
+# Block-missingness indicator as an omics-side candidate
 step("BLK", {
   fit_spec_blk <- function(d, sp, mode, sets) {
     tr <- d[, setdiff(names(d), c("subject_id", "post_intub_daynum")), drop = FALSE]
@@ -150,14 +146,12 @@ step("BLK", {
   print(as.data.frame(use)); print(as.data.frame(out[out$metric %in% c("d_lr_tier", "idi"), ]), digits = 3)
 })
 
-# ==============================================================================
-# CENS: informative censoring, rescoring the saved out-of-fold predictions
-# ==============================================================================
+# Informative censoring, rescoring the saved out-of-fold predictions
 step("CENS", {
   if (is.null(PA)) stop("night 4 A predictions missing")
   P0 <- PA; P0$status <- as.integer(P0$status == 1); early <- P0$status == 0 & P0$time < P0$h
-  best <- P0; best$time[early] <- best$h[early]                       # censored before horizon -> alive at horizon
-  worst <- P0; worst$status[early] <- 1L                               # censored before horizon -> death at censoring
+  best <- P0; best$time[early] <- best$h[early]                       # censored before horizon to alive at horizon
+  worst <- P0; worst$status[early] <- 1L                               # censored before horizon to death at censoring
   mods <- c("staged_apriori", "parallel_apriori")
   out <- dplyr::bind_rows(delta_ci(P0, mods, label = "observed"),
                           delta_ci(best, mods, label = "best case: early censored alive at day 60"),
@@ -169,9 +163,7 @@ step("CENS", {
   print(as.data.frame(cnt)); print(as.data.frame(out[out$spec == "LM_14", ]), digits = 3)
 })
 
-# ==============================================================================
-# SUPER: landmark supermodel per feature
-# ==============================================================================
+# Landmark supermodel per feature
 step("SUPER", {
   LMS <- c(7, 14, 21)
   trS <- build_lm_union(S_ALL, LMS, "bsv_apriori", f_apriori(), slopes = FALSE)
@@ -229,9 +221,7 @@ step("SUPER", {
   print(as.data.frame(smry)); print(head(as.data.frame(res), 20), digits = 3)
 })
 
-# ==============================================================================
-# DAILY: declared exploratory analysis, daily landmarks days 7 to 21 (stacked)
-# ==============================================================================
+# Declared exploratory analysis, daily landmarks days 7 to 21 (stacked)
 SPEC_DAILY <- list(name = "S_daily_7_21", lms = N8_DAILY_LMS, stack = TRUE, time_var = FALSE)
 f_ap_daily <- function() setNames(lapply(N8_DAILY_LMS, function(tt) list(taxa = DOM_T, genes = DOM_G)), paste0("LM_", N8_DAILY_LMS))
 daily_split <- function(train, test, f) {
@@ -267,9 +257,7 @@ step("DAILY", {
   print(as.data.frame(out[out$metric %in% c("d_lr_tier", "idi"), ]), digits = 3)
 })
 
-# ==============================================================================
-# TUNE: nested tuning of tree size for every tree
-# ==============================================================================
+# Nested tuning of tree size for every tree
 step("TUNE", {
   set_cfg <- function(cfg) {
     if (exists("rpart", envir = globalenv(), inherits = FALSE)) rm("rpart", envir = globalenv())
@@ -326,9 +314,7 @@ step("TUNE", {
   print(as.data.frame(own), digits = 3); print(as.data.frame(chosen))
 })
 
-# ==============================================================================
-# TEDDY: sparse sampling experiment
-# ==============================================================================
+# Sparse sampling experiment
 step("TEDDY", {
   EXT_DEFINE_ONLY <- TRUE
   EXT_OVERRIDES <- list(EXT_CORES = 1, EXT_OUT = file.path(OUT_DIR, "ext"))
@@ -369,9 +355,7 @@ step("TEDDY", {
   print(as.data.frame(S[S$metric %in% c("idi", "d_lr_tier") & S$model != "clin", ]), digits = 3)
 })
 
-# ==============================================================================
-# DAILY_PERM: out-of-fold permutation test for the daily analysis (resumable)
-# ==============================================================================
+# Out-of-fold permutation test for the daily analysis (resumable)
 step("DAILY_PERM", {
   fid <- make_folds(VAL_SUBJ$strat, 3, VAL_SEED + 1)                    # same folds as the night 4 permutation test
   t0 <- Sys.time()

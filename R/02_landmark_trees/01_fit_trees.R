@@ -188,13 +188,13 @@ for (tt in all_t) {
 # ================================================================
 supp8 <- read.csv("supp_table8_features.csv", stringsAsFactors = FALSE)
 
-# MG + MT -> taxa (substring match against rownames; fixed = TRUE handles brackets/special chars)
+# MG + MT to taxa (substring match against rownames. Fixed = TRUE handles brackets/special chars)
 supp8_taxa_patterns <- supp8$Feature[supp8$Type %in% c("MG", "MT")]
 rn_mb <- rownames(microbiome_matrix_bin)
 domain_taxa_all <- unique(unlist(lapply(supp8_taxa_patterns, function(p)
   rn_mb[grepl(tolower(p), tolower(rn_mb), fixed = TRUE)])))
 
-# HT -> genes (exact match against rownames)
+# HT to genes (exact match against rownames)
 supp8_genes      <- supp8$Feature[supp8$Type == "HT"]
 domain_genes_all <- intersect(supp8_genes, rownames(transcriptome_matrix))
 
@@ -876,7 +876,7 @@ for (nm in names(lm_locf_sets)) {
     control = rpart.control(maxdepth = 1)), silent = TRUE) |>
     (\(x) if (inherits(x, "try-error")) NULL else x)()
   
-  # 2. clin-only, maxdepth=2 (≤4 leaves)
+  # 2. clin-only, maxdepth=2 (<=4 leaves)
   locf_trees_clinonly4[[nm]] <- fit_rpart_4leaves(make_f(clin_pool), df_use)
   
   # 3. staged clin+omics
@@ -1043,42 +1043,42 @@ write.csv(split_summary, "split_summary.csv", row.names = FALSE)
 # # ---- mean metrics table ----------------------------------------------------
 # 
 # mean_metrics_table <- split_summary %>%
-#   dplyr::select(mode, tree, logrank, deviance, xerror, var_explained, leaf_event_spread) %>%
-#   mutate(
-#     tree = factor(tree, levels = c("clinonly", "clinonly4", "omicsonly4",
-#                                    "clin+micro4", "clin+omics", "clin+omics4")),
-#     mode = factor(mode, levels = c("LOCF", "SLOPE"))
-#   ) %>%
-#   group_by(tree, mode) %>%
-#   summarise(
-#     mean_logrank          = mean(logrank,           na.rm = TRUE),
-#     mean_deviance         = mean(deviance,          na.rm = TRUE),
-#     mean_xerror           = mean(xerror,            na.rm = TRUE),
-#     mean_var_explained    = mean(var_explained,     na.rm = TRUE),
-#     mean_eventrate_spread = mean(leaf_event_spread, na.rm = TRUE),
-#     .groups = "drop"
-#   ) %>%
-#   mutate(across(where(is.numeric), ~ signif(.x, 2)))
+#  dplyr::select(mode, tree, logrank, deviance, xerror, var_explained, leaf_event_spread) %>%
+#  mutate(
+#  tree = factor(tree, levels = c("clinonly", "clinonly4", "omicsonly4",
+#  "clin+micro4", "clin+omics", "clin+omics4")),
+#  mode = factor(mode, levels = c("LOCF", "SLOPE"))
+#  ) %>%
+#  group_by(tree, mode) %>%
+#  summarise(
+#  mean_logrank = mean(logrank, na.rm = TRUE),
+#  mean_deviance = mean(deviance, na.rm = TRUE),
+#  mean_xerror = mean(xerror, na.rm = TRUE),
+#  mean_var_explained = mean(var_explained, na.rm = TRUE),
+#  mean_eventrate_spread = mean(leaf_event_spread, na.rm = TRUE),
+#  .groups = "drop"
+#  ) %>%
+#  mutate(across(where(is.numeric), ~ signif(.x, 2)))
 # 
 # gt_mean_metrics <- mean_metrics_table %>%
-#   gt() %>%
-#   fmt_number(columns = where(is.numeric), decimals = 2,
-#              drop_trailing_zeros = TRUE, use_seps = TRUE) %>%
-#   tab_options(
-#     table.font.size                   = px(12),
-#     heading.title.font.size           = px(14),
-#     column_labels.font.weight         = "bold",
-#     data_row.padding                  = px(4),
-#     table.width                       = pct(100),
-#     table.border.top.style            = "none",
-#     table.border.bottom.style         = "solid",
-#     table.border.bottom.width         = px(1),
-#     table.border.bottom.color         = "black",
-#     column_labels.border.bottom.style = "solid",
-#     column_labels.border.bottom.width = px(1),
-#     column_labels.border.bottom.color = "black"
-#   ) %>%
-#   cols_align(align = "center", columns = where(is.numeric))
+#  gt() %>%
+#  fmt_number(columns = where(is.numeric), decimals = 2,
+#  drop_trailing_zeros = TRUE, use_seps = TRUE) %>%
+#  tab_options(
+#  table.font.size = px(12),
+#  heading.title.font.size = px(14),
+#  column_labels.font.weight = "bold",
+#  data_row.padding = px(4),
+#  table.width = pct(100),
+#  table.border.top.style = "none",
+#  table.border.bottom.style = "solid",
+#  table.border.bottom.width = px(1),
+#  table.border.bottom.color = "black",
+#  column_labels.border.bottom.style = "solid",
+#  column_labels.border.bottom.width = px(1),
+#  column_labels.border.bottom.color = "black"
+#  ) %>%
+#  cols_align(align = "center", columns = where(is.numeric))
 # 
 # gtsave(data = gt_mean_metrics, filename = "mean_metrics_table.png")
 # 

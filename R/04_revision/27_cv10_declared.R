@@ -39,7 +39,7 @@ save_out(out, "C27_cv10_gains.csv", "R1 (3); primary result", "Declared rerun: 1
 print(as.data.frame(out[out$metric %in% c("d_lr_tier", "idi") & out$spec %in% c("LM_14", "LM_21", "S07_14_21"),
                         c("analysis", "spec", "model", "metric", "estimate", "ci_lo", "ci_hi", "boot_pr_gt0", "one_sided_95_lower")]), digits = 3)
 
-# ---- declared secondary: landmark supermodel on out-of-fold risks ------------------------------
+# Secondary: landmark supermodel on out-of-fold risks
 lsm <- function(P, label) dplyr::bind_rows(lapply(mods, function(m) {
   P <- P[P$spec %in% c("LM_7", "LM_14", "LM_21"), ]; P$status <- as.integer(P$status == 1)
   C <- P[P$model == "clinonly4", c("rep", "spec", "subject_id", "risk")]; names(C)[4] <- "r_clin"

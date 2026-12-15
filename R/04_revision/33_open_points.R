@@ -15,16 +15,14 @@ run <- function(label, expr) { if (!label %in% O33_JOBS) return(invisible(NULL))
 fid10 <- function(r) make_folds(VAL_SUBJ$strat, O33_K, VAL_SEED + 1000 + r)   # identical to 27
 mods  <- c("staged_apriori", "parallel_apriori")
 
-# declared 10-fold x 20 predictions (script 27)
+# 10-fold x 20 predictions (script 27)
 C27_CK <- file.path(OUT_DIR, "cv10_ck")
 P10 <- dplyr::bind_rows(lapply(list.files(C27_CK, "^r\\d+\\.rds$", full.names = TRUE), readRDS))
 P10 <- P10[P10$model %in% c("clinonly4", mods), ]
 if (!nrow(P10)) stop("cv10_ck predictions not found: run 27_cv10_declared.R first")
 nlog("loaded 10-fold predictions: ", length(unique(P10$rep)), " repeats")
 
-# ------------------------------------------------------------------------------
-# T1  in-sample Table 1 check (v14 trees)
-# ------------------------------------------------------------------------------
+# T1 in-sample Table 1 check (v14 trees)
 run("T1", {
   lv <- function(f, d) if (length(f$where) == nrow(d)) f$where else leaf_of(f, d)
   boot <- function(ev, a, b, B = 1000, seed = 42) { set.seed(seed); e1 <- which(ev == 1); e0 <- which(ev == 0)
@@ -51,9 +49,7 @@ run("T1", {
   print(T1, digits = 3)
 })
 
-# ------------------------------------------------------------------------------
-# CENS / H28 / SUBS  rescoring of the 10-fold predictions (no refit)
-# ------------------------------------------------------------------------------
+# CENS / H28 / SUBS rescoring of the 10-fold predictions (no refit)
 run("CENS", {
   P0 <- P10; P0$status <- as.integer(P0$status == 1); early <- P0$status == 0 & P0$time < P0$h
   best <- P0;  best$time[early] <- best$h[early]
@@ -84,9 +80,7 @@ run("SUBS", {
   print(as.data.frame(out[out$metric == "d_lr_tier", ]), digits = 3)
 })
 
-# ------------------------------------------------------------------------------
-# SUBT / BLK  refits on the 10-fold folds (checkpointed per repeat)
-# ------------------------------------------------------------------------------
+# SUBT / BLK refits on the 10-fold folds (checkpointed per repeat)
 run("SUBT", {
   for (r in O33_REPS) {
     ck <- file.path(O33_CK, sprintf("SUBT_r%02d.rds", r)); if (file.exists(ck)) next

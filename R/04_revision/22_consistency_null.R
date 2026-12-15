@@ -89,7 +89,7 @@ for (b in 0:R22_PERMS) {
   if (b %% 10 == 0) nlog("  permutation ", b, "/", R22_PERMS, " (", mins(t0), " min)")
 }
 
-# ---- summary ----------------------------------------------------------------------------
+# Summary
 obs <- readRDS(file.path(R22_CK, "p_000.rds"))
 fn  <- list.files(R22_CK, "^p_\\d+\\.rds$", full.names = TRUE)
 nul <- lapply(fn[basename(fn) != "p_000.rds"], readRDS)

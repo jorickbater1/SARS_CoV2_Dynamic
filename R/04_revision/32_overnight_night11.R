@@ -13,7 +13,7 @@ N11_DL_STACKED <- FALSE                             # deep learning on the stack
 if (exists("N11_OVERRIDES")) for (nm in names(N11_OVERRIDES)) assign(nm, N11_OVERRIDES[[nm]])
 N11_JOBS <- get0("N11_JOBS", ifnotfound = c("SIM", "BEN"))
 
-# ---- helpers from night 2 (benchmarks, pred_frame, eval_with_ref, prep_X, breslow_risk) ----------
+# Helpers from night 2 (benchmarks, pred_frame, eval_with_ref, prep_X, breslow_risk)
 N2_DEFINE_ONLY <- TRUE
 N2_OVERRIDES <- list(N2_SPECS = c("LM_7", "LM_14", "LM_21", "S07_14_21"))
 source("06_overnight_night2.R")
@@ -37,9 +37,7 @@ if (!file.exists(dec)) writeLines(c(paste("Declared:", format(Sys.time())),
 wilson <- function(x, n, z = 1.96) { p <- x / n; c0 <- p + z^2 / (2 * n); s <- z * sqrt(p * (1 - p) / n + z^2 / (4 * n^2))
   cbind(lo = (c0 - s) / (1 + z^2 / n), hi = (c0 + s) / (1 + z^2 / n)) }
 
-# ==============================================================================
-# SIM: type I error and power of the time-aware HR test, more seeds (same code as night 9)
-# ==============================================================================
+# Type I error and power of the time-aware HR test, more seeds (same code as night 9)
 step11("SIM", {
   if (!file.exists("hmp2_setup_cache.rds")) stop("hmp2_setup_cache.rds not found")
   EXT <- new.env(parent = globalenv())
@@ -83,9 +81,7 @@ step11("SIM", {
   print(as.data.frame(S[, c("scenario", "n", "model", "seeds", "rate", "rate_lo", "rate_hi")]), digits = 3)
 })
 
-# ==============================================================================
-# BEN: benchmarks on the declared 10-fold folds
-# ==============================================================================
+# Benchmarks on the 10-fold folds
 folds11 <- function(r) make_folds(VAL_SUBJ$strat, N11_K, VAL_SEED + 1000 + r)        # = 27_cv10_declared.R
 
 omic_pcs <- function(dtr, dte, omic, k) {                                             # = night 3
@@ -123,7 +119,7 @@ dl_fit11 <- function(dtr, dte, clin, omic, set, seed) {
   res
 }
 
-# BART survival: discrete time on N11_DT_J quantile intervals; risk = 1 - S(h)
+# BART survival: discrete time on N11_DT_J quantile intervals. Risk = 1 - S(h)
 fit_bart <- function(dtr, dte, vars, seed) {
   X <- prep_X(dtr, dte, vars); if (is.null(X)) return(NULL)
   ntr <- nrow(X$tr); sparse <- ncol(X$tr) > 30

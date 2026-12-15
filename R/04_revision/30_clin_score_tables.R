@@ -21,7 +21,7 @@ categoricalcov <- c("sex","ethnicity","rbc_transfusion","anticoagulation","on_an
 sofa_component_vars <- c("total_sofa","sofa_resp","sofa_coag","sofa_liver","sofa_cv","sofa_renal","sofa_cns")
 meta_vars <- c("subject_id","outcome_60daydeath","intub_to_event","landmark_time","time_from_landmark","days_since_omics")
 
-# ---- helpers (as in clincompv1.R) ----------------------------------------------
+# Helpers (as in clincompv1.R)
 get_standard_prob_60 <- function(df, group_ids, horizon = 60) {
   ug <- unique(group_ids)
   pm <- sapply(ug, function(g) {
@@ -63,7 +63,7 @@ fit_tree <- function(df, vars) try(prune_to_4_leaves(rpart(Surv(intub_to_event, 
 leaf_of <- function(fit, df) { f <- fit; f$frame$yval <- seq_len(nrow(f$frame)); rpart:::predict.rpart(f, newdata = df, type = "vector") }
 fmt_idi <- function(v, ci) sprintf("%.2f (%.2f, %.2f)", v, ci["lo"], ci["hi"])
 
-# ---- loop ----------------------------------------------------------------------
+# Loop
 if (!exists("REFIT_30")) REFIT_30 <- !all(file.exists(c("benchmarking_results.csv", "benchmarking_results_omicsonly.csv")))
 res <- list()
 if (REFIT_30) for (nm in LMs_to_test) {
@@ -97,7 +97,7 @@ if (REFIT_30) {
   write.csv(R[R$model == "omicsonly", ], "benchmarking_results_omicsonly.csv", row.names = FALSE)
 } else R <- bind_rows(read.csv("benchmarking_results.csv"), read.csv("benchmarking_results_omicsonly.csv"))   # tables only
 
-# ---- tables (Quick_Clin_Table_Alt_v12.R style) ------------------------------------
+# Tables (Quick_Clin_Table_Alt_v12.R style)
 make_table <- function(D, who, file) {
   D <- D %>% mutate(Landmark = sub("LM_", "", Landmark))
   ft <- D %>% select(Landmark, n, n_with_omics, IDI_vs_SOFA, IDI_vs_APACHE, IDI_SOFA_lo, IDI_APACHE_lo) %>%

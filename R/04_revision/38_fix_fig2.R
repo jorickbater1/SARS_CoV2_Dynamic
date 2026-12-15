@@ -7,7 +7,7 @@ setwd("~/Desktop/Huilin Research")
 set.seed(42)
 B <- 1000
 
-# ---- 1. load saved objects ----------------------------------------------------
+# Load saved objects
 lm_slope_sets <- readRDS("lm_slope_sets_mefandbsv.rds")
 lm_locf_sets  <- readRDS("lm_locf_sets_mefandbsv.rds")
 for (m in c("clinonly4", "omics4", "clin_omics4", "clin_omics")) {
@@ -26,7 +26,7 @@ list_map <- list(
                "clin+omics4" = slope_trees_clin_omics4, "clin+omics" = slope_trees_clin_omics))
 sets <- list(LOCF = lm_locf_sets, SLOPE = lm_slope_sets)
 
-# ---- 2. helpers ---------------------------------------------------------------
+# Helpers
 clean_set <- function(df) df[!is.na(df$intub_to_event) & !is.na(df$outcome_60daydeath), ]
 get_fit <- function(mode, tree, lm) {
   obj <- list_map[[mode]][[tree]][[lm]]
@@ -62,7 +62,7 @@ idi_boot <- function(df, fr, fc, B, seed = 42) {   # stratified bootstrap, one r
   quantile(v, c(0.025, 0.975), na.rm = TRUE)
 }
 
-# ---- 3. check, then patch the stale rows ----------------------------------------
+# Check, then patch the stale rows
 fix <- data.frame(mode = "SLOPE", tree = "clin+omics4", landmark = c("LM_35", "LM_42"))
 key <- function(d) paste(d$mode, d$tree, d$landmark)
 for (r in seq_len(nrow(fix))) {
@@ -79,11 +79,11 @@ for (r in seq_len(nrow(fix))) {
     split_summary_idi[[cc]][j] <- split_summary[[cc]][i]
   split_summary_idi$idi_gain[j] <- g_idi; split_summary_idi$idi_lo[j] <- ci[[1]]; split_summary_idi$idi_hi[j] <- ci[[2]]
 }
-# expected (Table 1): day 35 gain 0.71, IDI 0.01 [-0.03, 0.06]; day 42 gain 2.95, IDI 0.03 [0.00, 0.07]
+# expected (Table 1): day 35 gain 0.71, IDI 0.01 [-0.03, 0.06]. Day 42 gain 2.95, IDI 0.03 [0.00, 0.07]
 write.csv(split_summary, "split_summary.csv", row.names = FALSE)
 saveRDS(split_summary_idi, "split_summary_idi.rds")
 
-# ---- 4. Fig 2 ------------------------------------------------------------------
+# Fig 2
 labs4 <- c("clinonly4" = "Clinical Only", "omicsonly4" = "Omics Only",
            "clin+omics4" = "Clinical+Omics (Parallel)", "clin+omics" = "Clinical+Omics (Staged)")
 cols <- c("Clinical Only" = "#6E6E6E", "Omics Only" = "#3B6FB6",
@@ -123,7 +123,7 @@ print(fig2)
 ggsave("Fig2_updated.pdf", fig2, width = 11, height = 11, device = cairo_pdf)
 ggsave("Fig2_updated.png", fig2, width = 11, height = 11, dpi = 300, bg = "white")
 
-# ---- 5. sanity check: SLOPE gains now match Table 1 -------------------------------
+# Sanity check: SLOPE gains now match Table 1
 chk <- d_lr %>% filter(mode == "SLOPE") %>% select(landmark_time, tree, logrank_per_df) %>%
   tidyr::pivot_wider(names_from = tree, values_from = logrank_per_df) %>%
   mutate(gain_parallel = `clin+omics4` - clinonly4, gain_staged = `clin+omics` - clinonly4)

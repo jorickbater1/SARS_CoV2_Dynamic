@@ -3,7 +3,7 @@
 suppressPackageStartupMessages({ library(ggplot2); library(dplyr); library(stringr); library(patchwork) })
 setwd("~/Desktop/Huilin Research")
 
-# ---- 1. data ------------------------------------------------------------------
+# Data
 lab <- function(d, fs) d %>%
   mutate(feature_set   = factor(fs, levels = c("1,000", "2,000")),
          landmark_time = as.numeric(str_extract(landmark, "\\d+")),
@@ -27,7 +27,7 @@ print(ss_combined %>% filter(mode == "SLOPE", tree %in% c("clinonly4", "clin+omi
         tidyr::pivot_wider(names_from = tree, values_from = logrank_per_df) %>%
         mutate(gain_parallel = `clin+omics4` - clinonly4) %>% arrange(feature_set, landmark_time), digits = 3)
 
-# ---- 2. aesthetics --------------------------------------------------------------
+# Aesthetics
 custom_colors <- c("Clinical Only" = "#6E6E6E", "Omics Only" = "#3B6FB6",
                    "Clinical+Omics (Parallel)" = "#C44E52", "Clinical+Omics (Staged)" = "#7A5195")
 overlay_theme <- theme_minimal(base_size = 14) +
@@ -41,7 +41,7 @@ overlay_theme <- theme_minimal(base_size = 14) +
         plot.title         = element_text(face = "bold", size = 16, margin = margin(b = 10)))
 models <- c("clinonly4", "omicsonly4", "clin+omics4", "clin+omics")
 
-# ---- 3. panels --------------------------------------------------------------------
+# Panels
 plot_overlay <- function(data, yvar, ylab, hline = FALSE) {
   d <- data %>% filter(tree %in% models)
   p <- ggplot(d, aes(x = landmark_time, y = .data[[yvar]],
@@ -61,7 +61,7 @@ plot_overlay <- function(data, yvar, ylab, hline = FALSE) {
 p_logrank_overlay <- plot_overlay(ss_combined, "logrank_per_df", expression(paste("Log-rank ", chi^2, " / df")))
 p_idi_overlay     <- plot_overlay(idi_combined, "idi_gain", "IDI (Gain over Clinical Model)", hline = TRUE)
 
-# ---- 4. combine and save --------------------------------------------------------------
+# Combine and save
 p_overlay_combined <- (p_logrank_overlay / p_idi_overlay) +
   plot_layout(guides = "collect") +
   plot_annotation(tag_levels = "a") &
